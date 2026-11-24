@@ -97,6 +97,24 @@ export function getChecklists(application: Application, draft = currentDraft(app
   return checks;
 }
 
+export function compilationIndicators(draft: Draft) {
+  return [
+    Boolean(draft.person && draft.identity),
+    Boolean(draft.address && (draft.contact || draft.person === "minore")),
+    draft.person === "adulto" || draft.person === "duplicato" ||
+      Object.values(draft.references).some((value) => value === "raggiungibile" || value === "tutore"),
+    Boolean(draft.career.length && draft.careerSource),
+    Boolean(draft.requested && draft.proposed),
+    draft.document === "ricevuto",
+    Boolean(draft.notice && draft.declaration && draft.signer),
+  ];
+}
+
+function phaseError(message: string, checks: ReturnType<typeof getChecklists>["presentation"]): Result {
+  const missing = checks.find((check) => !check.passed);
+  return { error: missing ? message + " " + missing.id + " · " + missing.label : message };
+}
+
 export type Command =
   | { type: "present"; draft: Draft }
   | { type: "review" }
@@ -113,7 +131,7 @@ export const canReadEnrollmentDemo = (role: string): role is EnrollmentDemoRole 
 
 export function enrollmentDemoPermissions(role: EnrollmentDemoRole) {
   const office = role === "Segreteria";
-  return { edit: office, decide: role === "Admin", simulateAdminDecision: office, activate: office };
+  return { edit: office, decide: role === "Admin", activate: office };
 }
 
 export function transitionEnrollmentDemo(role: EnrollmentDemoRole, application: Application, command: Command, options = demoValidation): Result {
@@ -121,11 +139,10 @@ export function transitionEnrollmentDemo(role: EnrollmentDemoRole, application: 
   const isDecision = command.type === "approve" || command.type === "reject";
   const isActivation = command.type === "activate" || command.type === "economy" ||
     command.type === "identity" || command.type === "evidence";
-  const permitted = isDecision ? permissions.decide || permissions.simulateAdminDecision
+  const permitted = isDecision ? permissions.decide
     : isActivation ? permissions.activate : permissions.edit;
   if (!permitted) return { error: "Azione non consentita per questo ruolo demo." };
 
-  // Segreteria retains its full scenario simulator, including a simulated Admin decision.
   return transition(application, command, options);
 }
 
@@ -144,7 +161,7 @@ export function transition(application: Application, command: Command, options =
     case "present": {
       if (!isEditable(application.status)) break;
       const validation = validationStamp(application, draft, options);
-      if (!validation || !phasePassed(checks.presentation)) return { error: "Completa i requisiti di presentazione." };
+      if (!validation || !phasePassed(checks.presentation)) return phaseError("Completa i requisiti di presentazione.", checks.presentation);
       return update({
         status: "presentata", draft: structuredClone(command.draft),
         draftVersion: (application.draftVersion ?? 0) + 1,
@@ -177,8 +194,15 @@ export function transition(application: Application, command: Command, options =
         ? update({ status: "integrazione", review: { ...emptyReview } }, "Integrazione richiesta · " + command.reason)
         : update({ status: "respinta", decision: decision("rejected") }, "Rifiuto simulato · " + command.reason);
     case "approve":
+      if (application.status === "approvata" && application.approvedRevision === revision &&
+          application.decision?.kind === "approved" && application.decision.revision === revision &&
+          application.decision.actor === options.actors.decision.role &&
+          (options.expectedRevision === undefined || options.expectedRevision === revision) &&
+          allowed(options.actors.decision, "decide", "Admin", "Supervisore")) {
+        return { application };
+      }
       if (application.status !== "in_verifica") break;
-      if (!phasePassed(checks.approval)) return { error: "Completa i requisiti di approvazione." };
+      if (!phasePassed(checks.approval)) return phaseError("Completa i requisiti di approvazione.", checks.approval);
       return update({ status: "approvata", approvedRevision: revision, decision: decision("approved") }, "Approvazione simulata");
     case "economy":
       if (application.status === "approvata" && !application.activation.reference)
@@ -203,7 +227,7 @@ export function transition(application: Application, command: Command, options =
         }
         return { application };
       }
-      if (!phasePassed(checks.activation)) return { error: "L’attivazione è sospesa. Controlla i requisiti mancanti." };
+      if (!phasePassed(checks.activation)) return phaseError("L’attivazione è sospesa. Controlla i requisiti mancanti.", checks.activation);
       return update({ activation: { ...application.activation, reference: "ATT-" + application.id, revision, checks: checks.activation } }, "Attivazione simulata");
   }
   return { error: "L’azione non è disponibile per lo stato corrente della pratica." };

@@ -24,6 +24,14 @@ async function login(page: Page, role = "segreteria") {
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
+async function switchAccount(page: Page, role: "admin" | "segreteria", path: string) {
+  await page.getByRole("button", { name: "Esci" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, role);
+  await page.goto(path);
+  await expect(page.locator(".account-context")).toContainText(role === "admin" ? "Admin" : "Segreteria");
+}
+
 async function section(page: Page, name: string) {
   const nav = page.getByRole("navigation", { name: "Sezioni della pratica" });
   const toggle = nav.locator(".en-mobile-toggle");
@@ -104,9 +112,16 @@ test("conversione con origine, integrazione, nuova revisione e rifiuto", async (
   await page.getByRole("button", { name: "Presenta la domanda" }).click();
   await section(page, "Verifica e approvazione");
   await page.getByRole("button", { name: "Avvia la verifica" }).click();
+  await expect(page.getByRole("button", { name: /Simula (approvazione|rifiuto)/ })).toHaveCount(0);
+  await switchAccount(page, "admin", detail);
+  await section(page, "Verifica e approvazione");
   await page.getByRole("button", { name: "Simula approvazione" }).click();
-  await expect(page.getByRole("alert")).toContainText("requisiti di approvazione");
-  await page.getByLabel("Motivo per integrazione o rifiuto").selectOption({ index: 1 });
+  await expect(page.getByRole("alert")).toContainText(/requisiti di approvazione.*APP-/);
+  await page.getByRole("button", { name: "Simula rifiuto" }).click();
+  await expect(page.getByRole("alert")).toContainText("Seleziona una motivazione sintetica");
+  await switchAccount(page, "segreteria", detail);
+  await section(page, "Verifica e approvazione");
+  await page.getByLabel("Motivo dell’integrazione").selectOption({ index: 1 });
   await page.getByRole("button", { name: "Richiedi integrazione" }).click();
   await expect(page.locator(".en-toolbar .en-status")).toHaveText("Integrazione richiesta");
   await section(page, "Documenti");
@@ -117,10 +132,15 @@ test("conversione con origine, integrazione, nuova revisione e rifiuto", async (
   await page.getByRole("button", { name: "Ripresenta la domanda" }).click();
   await section(page, "Verifica e approvazione");
   await page.getByRole("button", { name: "Avvia la verifica" }).click();
-  await page.getByLabel("Motivo per integrazione o rifiuto").selectOption({ index: 2 });
+  await switchAccount(page, "admin", detail);
+  await section(page, "Verifica e approvazione");
+  await page.getByLabel("Motivo del rifiuto").selectOption({ index: 2 });
   await page.getByRole("button", { name: "Simula rifiuto" }).click();
   await expect(page.locator(".en-toolbar .en-status")).toHaveText("Respinta");
   await expect(page.locator(".en-history")).toContainText("Revisione 2");
+  await switchAccount(page, "segreteria", detail);
+  await section(page, "Attivazione");
+  await expect(page.getByRole("button", { name: "Simula attivazione" })).toHaveCount(0);
   await goBackToIndex(page);
   await page.getByRole("button", { name: "Converti da Orientamento" }).click();
   const converted = page.getByRole("listitem").filter({ hasText: "ORI-DEMO-01" });
@@ -151,13 +171,16 @@ test("approvazione e attivazione simulata lasciano invariata l’anagrafica demo
   await page.getByRole("checkbox", { name: "Verifica di Segreteria" }).check();
   await page.getByRole("checkbox", { name: "Valutazione Didattica" }).check();
   await page.getByRole("checkbox", { name: "Verifica facsimile di identità" }).check();
+  await switchAccount(page, "admin", index + "/demo-002");
+  await section(page, "Verifica e approvazione");
   await page.getByRole("button", { name: "Simula approvazione" }).click();
   await expect(page.locator(".en-toolbar")).toContainText("Approvata");
+  await switchAccount(page, "segreteria", index + "/demo-002");
   await section(page, "Attivazione");
   await expect(page.locator(".en-toolbar")).toContainText("Attivazione sospesa");
   await page.getByRole("button", { name: "Simula attivazione" }).click();
   await page.getByRole("button", { name: "Conferma esito demo" }).click();
-  await expect(page.getByRole("alert")).toContainText("sospesa");
+  await expect(page.getByRole("alert")).toContainText(/sospesa.*ATT-04/);
   await page.getByLabel("Condizione economica").selectOption("verificata");
   await page.getByRole("button", { name: "Simula attivazione" }).click();
   await page.getByRole("button", { name: "Conferma esito demo" }).click();
@@ -213,7 +236,11 @@ test("il profilo con dilazione sblocca l’attivazione senza registrare un pagam
   for (const name of ["Verifica di Segreteria", "Valutazione Didattica", "Verifica facsimile di identità"]) {
     await page.getByRole("checkbox", { name }).check();
   }
+  await switchAccount(page, "admin", index + "/demo-002");
+  await section(page, "Verifica e approvazione");
   await page.getByRole("button", { name: "Simula approvazione" }).click();
+  await expect(page.locator(".en-toolbar")).toContainText("Approvata");
+  await switchAccount(page, "segreteria", index + "/demo-002");
   await section(page, "Attivazione");
   await expect(page.locator('[data-rule="ATT-05"]')).toContainText("Da completare");
   await page.getByLabel("Accordo di dilazione demo").selectOption("verified");
@@ -265,7 +292,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     const screenshots = process.env.JANUS_ENROLLMENT_SCREENSHOTS;
     const suffix = mobile ? "Smartphone" : "Desktop";
-    if (screenshots) await page.screenshot({ path: join(screenshots, `JANUS_Admin_Iscrizioni_${suffix}.png`), fullPage: true, animations: "disabled" });
+    if (screenshots) await page.screenshot({ path: join(screenshots, `JANUS_Fase3B_Admin_${suffix}.png`), fullPage: true, animations: "disabled" });
 
     await page.locator('a[href="/campus/iscrizioni/demo-005"]').click();
     await expect(page.getByLabel("Profilo anagrafico")).toBeDisabled();
@@ -280,14 +307,18 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await section(page, "Verifica e approvazione");
     await expect(page.getByRole("checkbox", { name: "Verifica di Segreteria" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Richiedi integrazione" })).toHaveCount(0);
-    if (screenshots) await page.screenshot({ path: join(screenshots, `JANUS_Admin_Iscrizioni_Checklist_${suffix}.png`), fullPage: true, animations: "disabled" });
+    if (screenshots) await page.screenshot({ path: join(screenshots, `JANUS_Fase3B_Admin_Checklist_${suffix}.png`), fullPage: true, animations: "disabled" });
     if (mobile) {
       await page.getByLabel("Motivo del rifiuto").selectOption({ index: 1 });
       await page.getByRole("button", { name: "Simula rifiuto" }).click();
       await expect(page.locator(".en-toolbar")).toContainText("Respinta");
     } else {
-      await page.getByRole("button", { name: "Simula approvazione" }).click();
+      await page.getByRole("button", { name: "Simula approvazione" }).evaluate(button => {
+        button.click();
+        button.click();
+      });
       await expect(page.locator(".en-toolbar")).toContainText("Approvata");
+      await expect(page.locator(".en-history li").filter({ hasText: "Approvazione simulata" })).toHaveCount(1);
       await section(page, "Attivazione");
       await expect(page.getByLabel("Condizione economica")).toBeDisabled();
       await expect(page.getByRole("button", { name: "Simula attivazione" })).toHaveCount(0);
@@ -303,9 +334,76 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await section(page, "Attivazione");
       await page.getByLabel("Condizione economica").selectOption("verificata");
       await page.getByRole("button", { name: "Simula attivazione" }).click();
-      await page.getByRole("button", { name: "Conferma esito demo" }).click();
+      await page.getByRole("button", { name: "Conferma esito demo" }).evaluate(button => {
+        button.click();
+        button.click();
+      });
       await expect(page.locator(".en-form")).toContainText("ATT-demo-005");
+      for (const role of ["admin", "segreteria", "admin", "segreteria"] as const) {
+        await switchAccount(page, role, index + "/demo-005");
+        await page.reload();
+        await section(page, "Attivazione");
+        await expect(page.locator(".en-form")).toContainText("ATT-demo-005");
+        await expect(page.getByRole("button", { name: "Simula attivazione" })).toHaveCount(0);
+        await section(page, "Verifica e approvazione");
+        await expect(page.locator(".en-history li").filter({ hasText: "Attivazione simulata" })).toHaveCount(1);
+        await expect(page.locator(".en-history li").filter({ hasText: "Approvazione simulata" })).toHaveCount(1);
+        await expect(page.getByRole("button", { name: /Simula (approvazione|rifiuto)/ })).toHaveCount(0);
+      }
     }
     expect(unexpected).toEqual([]);
+  });
+}
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`ricerca, filtri e ordinamento delle pratiche a ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await login(page);
+    await page.goto(index);
+    const results = page.locator(".en-applications article");
+    const search = page.getByLabel("Cerca per nominativo o codice");
+    await expect(results).toHaveCount(5);
+    await expect(page.locator(".en-summary")).toContainText(/Totale5/);
+    await expect(page.locator(".en-summary")).toContainText(/In verifica1/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const directory = process.env.JANUS_ENROLLMENT_SCREENSHOTS;
+    if (directory) {
+      const format = viewport.width < 760 ? "Smartphone" : "Desktop";
+      await page.screenshot({ path: join(directory, `JANUS_Fase3B_Segreteria_${format}.png`), fullPage: true, animations: "disabled" });
+    }
+
+    await search.fill("  dEmO-005  ");
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toContainText("DEMO-005");
+    await expect(results.first()).toContainText("In verifica");
+    await expect(results.first()).toContainText("Compilazione");
+    const name = await results.first().getByRole("link").innerText();
+    await search.fill(name.toUpperCase());
+    await expect(results.filter({ hasText: "DEMO-005" })).toBeVisible();
+    await search.fill("irrilevante");
+    await expect(results).toHaveCount(0);
+    await expect(page.getByText("Nessuna pratica corrisponde ai filtri.")).toBeVisible();
+    await page.getByRole("button", { name: "Azzera filtri" }).click();
+    await page.getByLabel("Stato", { exact: true }).selectOption("in_verifica");
+    await page.getByLabel("Annualità").selectOption("2026/27");
+    await page.getByLabel("Offerta formativa").selectOption("digitale");
+    await page.getByLabel("Origine").selectOption("manual");
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toContainText("DEMO-005");
+    await page.getByLabel("Origine").selectOption("orientation");
+    await expect(results).toHaveCount(0);
+    await page.getByRole("button", { name: "Azzera filtri" }).click();
+    await expect(results.filter({ hasText: "DEMO-004" })).toBeVisible();
+    await page.getByLabel("Ordina per").selectOption("name");
+    const names = await results.getByRole("link").allTextContents();
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "it", { sensitivity: "base" })));
+    await page.getByLabel("Ordina per").selectOption("code");
+    await expect(results.first()).toContainText("DEMO-001");
+    await expect(results.last()).toContainText("DEMO-005");
+    await page.getByRole("button", { name: "Nuova pratica" }).click();
+    await goBackToIndex(page);
+    await page.getByLabel("Annualità").selectOption("unspecified");
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toContainText("PRE-");
   });
 }

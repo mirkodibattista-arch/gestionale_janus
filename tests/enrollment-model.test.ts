@@ -220,7 +220,7 @@ test("le capacità demo tengono distinta la decisione Admin dalla modifica e dal
   for (const role of ["Supervisore", "Didattica", "Amministrazione", "Tutor", "Studente", "Audit"])
     assert.equal(canReadEnrollmentDemo(role), false);
   assert.deepEqual(enrollmentDemoPermissions("Admin"), {
-    edit: false, decide: true, simulateAdminDecision: false, activate: false,
+    edit: false, decide: true, activate: false,
   });
   const application = reviewed(adult);
   for (const command of [
@@ -229,10 +229,32 @@ test("le capacità demo tengono distinta la decisione Admin dalla modifica e dal
   ] satisfies Command[]) {
     assert.match(transitionEnrollmentDemo("Admin", application, command).error!, /non consentita/);
   }
+  for (const command of [{ type: "approve" }, { type: "reject", reason: "QA" }] satisfies Command[]) {
+    assert.match(transitionEnrollmentDemo("Segreteria", application, command).error!, /non consentita/);
+  }
   const { application: approved } = transitionEnrollmentDemo("Admin", application, { type: "approve" });
   assert.ok(approved);
   assert.equal(approved.decision?.actor, "Admin");
   assert.match(transitionEnrollmentDemo("Admin", approved, { type: "activate" }).error!, /non consentita/);
   assert.match(transitionEnrollmentDemo("Admin", approved, { type: "economy", condition: "verificata" }).error!, /non consentita/);
   assert.equal(transitionEnrollmentDemo("Segreteria", approved, { type: "economy", condition: "verificata" }).application?.activation.economy, "verificata");
+});
+
+
+test("decisione e attivazione ripetute conservano una sola registrazione", () => {
+  const reviewing = reviewed(adult);
+  const approved = transitionEnrollmentDemo("Admin", reviewing, { type: "approve" }).application!;
+  assert.equal(approved.events.filter(event => event.label === "Approvazione simulata").length, 1);
+  assert.equal(transitionEnrollmentDemo("Admin", approved, { type: "approve" }).application, approved);
+  assert.ok(transitionEnrollmentDemo("Admin", approved, { type: "approve" }, { ...demoValidation, expectedRevision: 2 }).error);
+  assert.ok(transitionEnrollmentDemo("Admin", approved, { type: "reject", reason: "QA" }).error);
+  const blocked = transitionEnrollmentDemo("Segreteria", approved, { type: "activate" });
+  assert.match(blocked.error!, /ATT-04/);
+  const paid = transitionEnrollmentDemo("Segreteria", approved, { type: "economy", condition: "verificata" }).application!;
+  const active = transitionEnrollmentDemo("Segreteria", paid, { type: "activate" }).application!;
+  assert.equal(transitionEnrollmentDemo("Segreteria", active, { type: "activate" }).application, active);
+  assert.equal(active.events.filter(event => event.label === "Attivazione simulata").length, 1);
+  assert.ok(transitionEnrollmentDemo("Segreteria", active, { type: "activate" }, { ...demoValidation, expectedRevision: 2 }).error);
+  const corrupt = { ...active, activation: { ...active.activation, reference: "ATT-unrelated" } };
+  assert.ok(transitionEnrollmentDemo("Segreteria", corrupt, { type: "activate" }).error);
 });

@@ -75,7 +75,7 @@ export function EnrollmentSections({ section, application, draft, editable, setD
   const reviewing = application.status === "in_verifica";
   const isActivatable = application.status === "approvata" && !application.activation.reference;
   const canIntegrate = permissions.edit && (reviewing || isActivatable);
-  const canDecide = reviewing && (permissions.decide || permissions.simulateAdminDecision);
+  const canDecide = reviewing && permissions.decide;
   const activeRule = (id: string) => checks.activation.some(check => check.id === id && check.applicability === "si");
   const evidence = (field: "contract" | "deferral" | "prerequisite", label: string) =>
     <Choice label={label} options={evidenceOptions} value={application.activation[field] ?? "pending"}
@@ -186,8 +186,8 @@ export function EnrollmentSections({ section, application, draft, editable, setD
         </fieldset>
         <Checklist checks={checks.approval} openSection={openSection} />
         {(canIntegrate || canDecide) && <>
-          <Choice label={permissions.decide ? "Motivo del rifiuto" : "Motivo per integrazione o rifiuto"} value={reason} options={Object.fromEntries(reasons.map((item) => [item, item]))} onChange={setReason} />
-          <p className="en-description">{permissions.decide ? "La decisione demo è registrata come Admin." : "Questa simulazione riproduce la decisione di un Admin."}</p>
+          <Choice label={permissions.decide ? "Motivo del rifiuto" : "Motivo dell’integrazione"} value={reason} options={Object.fromEntries(reasons.map((item) => [item, item]))} onChange={setReason} />
+          <p className="en-description">{permissions.decide ? "La decisione demo è registrata come Admin." : "La Segreteria può richiedere un’integrazione. La decisione spetta all’Admin."}</p>
           <div className="en-actions">
             {canDecide && <Button type="button" onClick={() => run({ type: "approve" })}>Simula approvazione</Button>}
             {canIntegrate && <Button type="button" variant="secondary" onClick={() => run({ type: "integrate", reason })}>Richiedi integrazione</Button>}
@@ -202,6 +202,7 @@ export function EnrollmentSections({ section, application, draft, editable, setD
     case "Attivazione":
       return <Phase phase="activation" title="Checklist di attivazione">
         <p className="en-description">{activationLabel(application, validation)}{application.activation.reference ? " · " + application.activation.reference : ""}</p>
+        {activeRule("ATT-04") && <p className="en-description">Verifica economica simulata con dati sintetici.</p>}
         {activeRule("ATT-04") && <Choice label="Condizione economica" options={economyOptions} value={application.activation.economy}
           disabled={!permissions.activate || !isActivatable}
           onChange={(value) => {
