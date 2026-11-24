@@ -233,13 +233,15 @@
 .enrollment button.bg-white:hover { border-color: var(--cp-accent); }
 .enrollment .en-status { font-size: 0.85rem; }
 .en-app-offer small { display: block; }
-.en-summary {
+.enrollment .en-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
-  gap: 12px;
-  padding: 14px 16px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px 12px;
   margin: 0;
 }
+.en-summary-panel { padding: 14px 16px; }
+.en-summary-panel > p, .en-storage-warning { margin: 8px 0 0; color: var(--cp-muted); font-size: 0.875rem; }
+.en-storage-warning { margin: 0; color: var(--en-warning); }
 .en-summary div { min-width: 0; border-left: 2px solid var(--cp-line); padding-left: 10px; }
 .en-summary dt { color: var(--cp-muted); font-size: 0.875rem; }
 .en-summary dd { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--cp-accent); }
@@ -304,4 +306,12 @@
 @media (max-width: 760px) {
   .en-section-nav button { min-height: 44px; }
   .en-filters > label:first-child { grid-column: 1 / -1; }
+}
+
+
+@media (max-width: 1000px) {
+  .enrollment .en-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .enrollment .en-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

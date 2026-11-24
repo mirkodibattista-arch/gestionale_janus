@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import type { AuthSession } from "../modules/auth/types";
 import { DashboardLayout } from "../layouts/DashboardLayout";
 import { campusModules, type CampusModuleId } from "../modules/registry";
@@ -6,7 +7,9 @@ import { StudentsModule } from "../modules/students/StudentsModule";
 import { ActivitiesModule } from "../modules/activities/ActivitiesModule";
 import { AnalyticsModule } from "../modules/analytics/AnalyticsModule";
 import { OperationsModule } from "../modules/campus/OperationsModule";
-import { EnrollmentModule } from "../modules/enrollment/EnrollmentModule";
+const EnrollmentModule = lazy(() => import("../modules/enrollment/EnrollmentModule")
+  .then(module => ({ default: module.EnrollmentModule })));
+
 export function CampusPage({
   session,
   moduleId,
@@ -51,7 +54,9 @@ export function CampusPage({
       {moduleId === "dashboard" ? (
         <CampusOverview session={session} />
       ) : moduleId === "iscrizioni" ? (
-        <EnrollmentModule role={session.role} applicationId={applicationId} />
+        <Suspense fallback={<p role="status">Caricamento Iscrizioni…</p>}>
+          <EnrollmentModule role={session.role} applicationId={applicationId} />
+        </Suspense>
       ) : ["studenti", "profilo"].includes(moduleId) ? (
         <StudentsModule session={session} profile={moduleId === "profilo"} />
       ) : moduleId === "attivita" ? (

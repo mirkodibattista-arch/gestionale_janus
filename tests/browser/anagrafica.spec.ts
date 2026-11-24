@@ -57,9 +57,9 @@ for (const width of [1440, 390]) {
     await preview.getByLabel('Indirizzo', { exact: true }).first().fill('Via dimostrativa 1');
     await preview.getByLabel('Comune', { exact: true }).fill('Comune demo');
     await preview.getByLabel('Provincia (sigla)').fill('RM');
-    await preview.getByLabel('Percorso', { exact: true }).selectOption('Recupero anni');
-    await preview.getByLabel('Indirizzo', { exact: true }).last().selectOption('Informatica');
-    await preview.getByLabel('Anno scolastico').selectOption('2026/27');
+    await preview.getByRole('combobox', { name: 'Percorso', exact: true }).selectOption('Recupero anni');
+    await preview.getByRole('combobox', { name: 'Indirizzo', exact: true }).selectOption('Informatica');
+    await preview.getByRole('combobox', { name: 'Anno scolastico', exact: true }).selectOption('2026/27');
     await preview.getByRole('button', { name: 'Salva bozza (demo)' }).click();
     await page.screenshot({ path: testInfo.outputPath('anagrafica-bozza.png'), fullPage: true });
     await preview.getByLabel('Nome', { exact: true }).fill('Modifica non salvata');

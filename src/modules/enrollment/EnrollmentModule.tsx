@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/button";
 import type { Role } from "../../types/roles";
 import { navigate } from "../../routing/routes";
 import { EnrollmentSections } from "./EnrollmentSections";
-import { newApplication, readApplications, resetApplications, writeApplications } from "./enrollmentDemoStore";
+import { enrollmentStorageKey, newApplication, readEnrollment, updateEnrollment } from "./enrollmentDemoStore";
 import { offers, orientationRequests, people } from "./enrollmentFixtures";
 import { activationLabel, currentDraft, compilationIndicators, demoValidation, getChecklists, isEditable, sections, statusLabels, canReadEnrollmentDemo, enrollmentDemoPermissions, transitionEnrollmentDemo, type EnrollmentDemoRole, type Application, type Command, type Draft, type Section } from "./enrollmentModel";
 
@@ -74,13 +74,17 @@ function ApplicationIndex({ applications, create, reset, canEdit }: {
         </li>;
       })}</ul>
     </section>}
-    <dl className="en-summary en-panel" aria-label="Riepilogo delle pratiche">
-      <div><dt>Totale</dt><dd>{applications.length}</dd></div>
-      <div><dt>Bozze e integrazioni</dt><dd>{applications.filter(app => isEditable(app.status)).length}</dd></div>
-      <div><dt>In verifica</dt><dd>{applications.filter(app => app.status === "in_verifica").length}</dd></div>
-      <div><dt>Approvate</dt><dd>{applications.filter(app => app.status === "approvata").length}</dd></div>
-      <div><dt>Attivate</dt><dd>{applications.filter(app => Boolean(app.activation.reference)).length}</dd></div>
-    </dl>
+    <div className="en-summary-panel en-panel">
+      <dl className="en-summary" aria-label="Riepilogo delle pratiche">
+        <div><dt>Totale pratiche</dt><dd>{applications.length}</dd></div>
+        <div><dt>Bozze e integrazioni</dt><dd>{applications.filter(app => isEditable(app.status)).length}</dd></div>
+        <div><dt>In verifica</dt><dd>{applications.filter(app => app.status === "in_verifica").length}</dd></div>
+        <div><dt>Approvate</dt><dd>{applications.filter(app => app.status === "approvata").length}</dd></div>
+        <div><dt>Respinte</dt><dd>{applications.filter(app => app.status === "respinta").length}</dd></div>
+        <div><dt>Attivate</dt><dd>{applications.filter(app => Boolean(app.activation.reference)).length}</dd></div>
+      </dl>
+      <p>Le pratiche attivate sono conteggiate anche tra le approvate.</p>
+    </div>
     <div className="en-filters en-panel">
       <label>Cerca per nominativo o codice<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <div className="en-filter-field"><label htmlFor="en-filter-status">Stato</label><select id="en-filter-status" value={status} onChange={event => setStatus(event.target.value)}>
@@ -211,14 +215,17 @@ export function EnrollmentModule({ role, applicationId }: { role: Role; applicat
 
 function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; applicationId?: string }) {
   const permissions = enrollmentDemoPermissions(role);
-  const [applications, setApplications] = useState(readApplications);
-  const latestApplications = useRef(applications);
-  const [edits, setEdits] = useState<Record<string, Draft>>({});
+  const [snapshot, setSnapshot] = useState(readEnrollment);
+  const { applications } = snapshot;
+  const mounted = useRef(false);
+  const [edits, setEdits] = useState<Record<string, { draft: Draft; version: number }>>({});
   const [feedback, setFeedback] = useState<Feedback>();
+  const [pendingWrites, setPendingWrites] = useState(0);
   const application = applications.find((item) => item.id === applicationId);
+  const edit = application && edits[application.id];
   const validation = { ...demoValidation, applications, expectedRevision: application?.revisions.at(-1)?.number,
-    expectedDraftVersion: application?.draftVersion };
-  const draft = application ? edits[application.id] ?? currentDraft(application) : undefined;
+    expectedDraftVersion: edit?.version ?? application?.draftVersion };
+  const draft = application ? edit?.draft ?? currentDraft(application) : undefined;
   const dirty = application && draft && JSON.stringify(draft) !== JSON.stringify(currentDraft(application));
 
   useEffect(() => { setFeedback(undefined); }, [applicationId]);
@@ -247,53 +254,74 @@ function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; app
     };
   }, [applicationId, dirty]);
 
-  const persist = (next: Application[]) => {
+  useEffect(() => {
+    mounted.current = true;
+    const refresh = () => { if (mounted.current) setSnapshot(readEnrollment()); };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === enrollmentStorageKey || event.key === null) refresh();
+    };
+    void updateEnrollment().then(refresh, () => {
+      if (mounted.current) setSnapshot({ ...readEnrollment(), warning: "Salvataggio locale non disponibile. Conserva la scheda per mantenere la copia precedente." });
+    });
+    window.addEventListener("storage", onStorage);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const persist = async (change?: (current: Application[]) => Application[], reset = false) => {
+    setPendingWrites(count => count + 1);
     try {
-      writeApplications(next);
-      latestApplications.current = next;
-      setApplications(next);
+      const next = await updateEnrollment(current => {
+        if (!mounted.current) throw new Error("La sessione demo è cambiata.");
+        return change?.(current) ?? current;
+      }, reset);
+      if (!mounted.current) return false;
+      setSnapshot(next);
       return true;
-    } catch {
-      setFeedback({ text: "Salvataggio non riuscito. Verifica che il browser consenta l’archiviazione nella scheda e riprova.", error: true });
+    } catch (error) {
+      if (!mounted.current) return false;
+      setFeedback({ text: error instanceof Error && !(error instanceof DOMException) ? error.message
+        : "Salvataggio non riuscito. Verifica l’archiviazione del browser.", error: true });
       return false;
+    } finally {
+      if (mounted.current) setPendingWrites(count => count - 1);
     }
   };
-  const create = (source?: string) => {
+  const create = async (source?: string) => {
     if (!permissions.edit) return;
-    const current = latestApplications.current;
-    const item = newApplication(current, source);
-    if (!item) {
-      setFeedback({ text: "La richiesta selezionata non è convertibile.", error: true });
-      return;
-    }
-    if (current.includes(item) || persist([...current, item])) navigate(detailPath(item.id));
+    let id: string | undefined;
+    const saved = await persist(current => {
+      const item = newApplication(current, source);
+      if (!item) throw new Error("La richiesta selezionata non è convertibile.");
+      id = item.id;
+      return current.includes(item) ? current : [...current, item];
+    });
+    if (saved && id) navigate(detailPath(id));
   };
-  const save = (updated: Application, message: string) => {
-    if (!persist(latestApplications.current.map((item) => item.id === updated.id ? updated : item))) return;
+  const save = async (apply: (current: Application[]) => Application[], message: string) => {
+    if (!(await persist(apply)) || !applicationId) return;
     setEdits((previous) => {
       const next = { ...previous };
-      delete next[updated.id];
+      delete next[applicationId];
       return next;
     });
     setFeedback({ text: message });
   };
-  const reset = () => {
-    if (!permissions.edit) return;
-    if (!window.confirm("Ripristinare le pratiche iniziali e rimuovere le modifiche demo in questa scheda?")) return;
-    try {
-      const resetData = resetApplications();
-      latestApplications.current = resetData;
-      setApplications(resetData);
+  const reset = async () => {
+    if (!permissions.edit || !window.confirm("Ripristinare le pratiche iniziali di Iscrizioni per questo indirizzo locale?")) return;
+    if (await persist(undefined, true)) {
       setEdits({});
       setFeedback({ text: "Dati demo ripristinati." });
-    } catch {
-      setFeedback({ text: "Ripristino non riuscito. Verifica le impostazioni del browser.", error: true });
     }
   };
 
   return <div className="enrollment">
-    <p className="en-demo"><strong>Simulazione interna</strong><span>Pratiche e allegati sintetici, salvataggio in questa scheda.</span>
+    <p className="en-demo"><strong>Simulazione interna</strong><span>Pratiche e allegati sintetici. I salvataggi restano in questo browser per lo stesso indirizzo locale.</span>
       {permissions.decide && <span>Admin demo · Consultazione e decisioni.</span>}</p>
+    {pendingWrites > 0 && <p className="en-unsaved" aria-live="polite">Salvataggio in corso…</p>}
+    {snapshot.warning && <p className="en-storage-warning" role="status">{snapshot.warning}</p>}
     {!applicationId ? <>
       {feedback && <p className={feedback.error ? "en-feedback en-error" : "en-feedback"} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
       <ApplicationIndex applications={applications} create={create} reset={reset} canEdit={permissions.edit} />
@@ -301,22 +329,30 @@ function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; app
       ? <ApplicationDetail key={application.id} application={application} draft={draft} feedback={feedback} validation={validation} permissions={permissions}
           setDraft={(next) => {
             if (!permissions.edit || !isEditable(application.status)) return;
-            setEdits((previous) => ({ ...previous, [application.id]: next }));
+            setEdits(previous => ({ ...previous, [application.id]: {
+              draft: next, version: previous[application.id]?.version ?? application.draftVersion ?? 0,
+            } }));
             setFeedback(undefined);
           }}
           save={() => {
-            if (permissions.edit && isEditable(application.status))
-              save({ ...application, draft, draftVersion: (application.draftVersion ?? 0) + 1 }, "Bozza salvata in questa scheda.");
+            if (!permissions.edit || !isEditable(application.status)) return;
+            void save(current => current.map(item => {
+              if (item.id !== application.id) return item;
+              if (!isEditable(item.status) || (item.draftVersion ?? 0) !== (validation.expectedDraftVersion ?? 0))
+                throw new Error("La pratica è cambiata in un’altra scheda. Riapri la bozza prima di salvare.");
+              return { ...item, draft, draftVersion: (item.draftVersion ?? 0) + 1 };
+            }), "Bozza salvata in questo browser.");
           }}
           run={(command) => {
-            const current = latestApplications.current;
-            const latest = current.find(item => item.id === application.id);
-            if (!latest) return;
-            const result = transitionEnrollmentDemo(role, latest, command, { ...validation, applications: current });
-            if (result.application === latest) return;
-            if (result.application) save(result.application, "Pratica demo aggiornata.");
-            else setFeedback({ text: result.error, error: true });
+            void save(current => {
+              const latest = current.find(item => item.id === application.id);
+              if (!latest) throw new Error("La pratica non è più disponibile.");
+              const result = transitionEnrollmentDemo(role, latest, command, { ...validation, applications: current });
+              const updated = result.application;
+              if (!updated) throw new Error(result.error);
+              return updated === latest ? current : current.map(item => item.id === latest.id ? updated : item);
+            }, "Pratica demo aggiornata.");
           }} />
-      : <div className="en-panel en-form"><h2>Pratica demo non disponibile</h2><p>Puoi aprire una pratica presente in questa scheda.</p><a className="en-link" href={indexPath}>Tutte le pratiche</a></div>}
+      : <div className="en-panel en-form"><h2>Pratica demo non disponibile</h2><p>Puoi aprire una pratica presente nell’archivio demo di questo browser.</p><a className="en-link" href={indexPath}>Tutte le pratiche</a></div>}
   </div>;
 }
