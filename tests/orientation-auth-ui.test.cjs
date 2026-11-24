@@ -79,7 +79,7 @@ test("login reale, sessione isolata, dashboard, filtri, dettaglio e revoca con s
       };
       if (!id.startsWith(".")) return require(id);
       const location = path.resolve(path.dirname(file), id);
-      const resolved = [".tsx", ".ts", ".js"].map((ext) => location + ext).find(existsSync);
+      const resolved = [".tsx", ".ts", ".js", ""].map((ext) => location + ext).find(existsSync);
       assert.ok(resolved, id);
       return load(resolved);
     }, result, result.exports);
@@ -141,7 +141,15 @@ test("login reale, sessione isolata, dashboard, filtri, dettaglio e revoca con s
     await route("/campus/studenti");
     assert.match(document.body.textContent, /Accesso negato/);
     assert.doesNotMatch(document.body.textContent, /Jane Collaudo/);
+    const callsBeforePrototype = calls.length;
+    for (const prototypeRoute of ["/campus/iscrizioni", "/campus/iscrizioni/demo-001"]) {
+      await route(prototypeRoute);
+      assert.match(document.body.textContent, /Accesso negato/);
+      assert.equal(document.querySelector(".enrollment"), null);
+      assert.equal(calls.length, callsBeforePrototype);
+    }
     await route("/campus/richieste-orientamento");
+    assert.match(document.body.textContent, /Jane Collaudo/);
     await click(".inbox-header button");
     assert.equal(signedOut, 1);
     assert.match(document.body.textContent, /Accedi a JANUS/);

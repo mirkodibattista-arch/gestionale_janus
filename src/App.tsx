@@ -78,6 +78,7 @@ function AppRoutes() {
     <CampusPage
       key={session.user.id}
       moduleId={route.moduleId}
+      applicationId={route.applicationId}
       session={session}
     />
   );

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
+const demoPassword = require("./demo-login-fixture.cjs");
 const { JSDOM } = require("jsdom");
 const dom = new JSDOM(
   '<!doctype html><html><body><div id="root"></div></body></html>',
@@ -64,7 +65,7 @@ function load(file) {
             },
           },
         };
-      const resolved = [".tsx", ".ts", ".js"]
+      const resolved = [".tsx", ".ts", ".js", ""]
         .map((ext) => candidate + ext)
         .find((f) => fs.existsSync(f));
       if (!resolved) throw Error(`Unknown module ${id}`);
@@ -132,7 +133,7 @@ async function editStudent() {
 async function login(role, email = `${role.toLowerCase()}@janus-demo.test`) {
   await route("/login");
   await input("login-email", email);
-  await input("login-password", "CampusDemo!2026");
+  await input("login-password", demoPassword);
   await act(async () => {
     document
       .querySelector(".auth-card form")
@@ -588,7 +589,7 @@ async function login(role, email = `${role.toLowerCase()}@janus-demo.test`) {
     "Amministrazione",
   ]) {
     await act(async () =>
-      auth.signIn(`${role.toLowerCase()}@janus-demo.test`, "CampusDemo!2026"),
+      auth.signIn(`${role.toLowerCase()}@janus-demo.test`, demoPassword),
     );
     const original = campus.data.students[0];
     await act(async () => {
@@ -604,7 +605,7 @@ async function login(role, email = `${role.toLowerCase()}@janus-demo.test`) {
     assert.equal(campus.data.students[0], original);
   }
   await act(async () =>
-    auth.signIn("segreteria@janus-demo.test", "CampusDemo!2026"),
+    auth.signIn("segreteria@janus-demo.test", demoPassword),
   );
   const original = campus.data.students[0];
   await act(async () => {

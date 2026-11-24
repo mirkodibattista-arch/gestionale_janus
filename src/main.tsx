@@ -11,5 +11,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 );
 
 import "./modules/campus/campus.css";
+import "./modules/enrollment/enrollment.css";
 
 import "./modules/orientation-inbox/orientationInbox.css";

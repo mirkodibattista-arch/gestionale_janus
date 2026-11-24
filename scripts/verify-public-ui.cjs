@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
+const demoPassword = require("./demo-login-fixture.cjs");
 const { JSDOM } = require("jsdom");
 const dom = new JSDOM(
   '<!doctype html><html><body><div id="root"></div></body></html>',
@@ -72,7 +73,7 @@ function load(file) {
             },
           },
         };
-      const resolved = [".tsx", ".ts", ".js"]
+      const resolved = [".tsx", ".ts", ".js", ""]
         .map((ext) => candidate + ext)
         .find((f) => fs.existsSync(f));
       if (!resolved) throw Error(`Unknown module ${id}`);
@@ -232,7 +233,7 @@ async function submit(selector) {
   assert.equal(window.localStorage.getItem("janus.demo-auth.v1"), null);
   await route("/login");
   await input("login-email", "admin@janus-demo.test");
-  await input("login-password", "CampusDemo!2026");
+  await input("login-password", demoPassword);
   await submit(".auth-card form");
   assert.equal(window.location.pathname, "/campus/dashboard");
   await route("/campus/studenti");

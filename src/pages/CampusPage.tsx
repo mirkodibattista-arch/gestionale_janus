@@ -6,12 +6,15 @@ import { StudentsModule } from "../modules/students/StudentsModule";
 import { ActivitiesModule } from "../modules/activities/ActivitiesModule";
 import { AnalyticsModule } from "../modules/analytics/AnalyticsModule";
 import { OperationsModule } from "../modules/campus/OperationsModule";
+import { EnrollmentModule } from "../modules/enrollment/EnrollmentModule";
 export function CampusPage({
   session,
   moduleId,
+  applicationId,
 }: {
   session: AuthSession;
   moduleId: CampusModuleId;
+  applicationId?: string;
 }) {
   const titles = {
     Admin: "Il tuo campus, in un colpo d’occhio.",
@@ -47,6 +50,8 @@ export function CampusPage({
       </div>
       {moduleId === "dashboard" ? (
         <CampusOverview session={session} />
+      ) : moduleId === "iscrizioni" ? (
+        <EnrollmentModule role={session.role} applicationId={applicationId} />
       ) : ["studenti", "profilo"].includes(moduleId) ? (
         <StudentsModule session={session} profile={moduleId === "profilo"} />
       ) : moduleId === "attivita" ? (
