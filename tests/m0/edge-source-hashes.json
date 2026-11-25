@@ -1,0 +1,66 @@
+[
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/richieste-orientamento/index.ts",
+    "staging_sha256": "7ddb3212602054248284814e7e8d4141b81ec3d96d7b985d250d0141275f89b2",
+    "git_sha256": "7ddb3212602054248284814e7e8d4141b81ec3d96d7b985d250d0141275f89b2",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/_shared/janusOrientation.ts",
+    "staging_sha256": "38190bac1fca54cf60870fdf1387fc2ddc3a024549cd1a13756edc8aeba6085d",
+    "git_sha256": "38190bac1fca54cf60870fdf1387fc2ddc3a024549cd1a13756edc8aeba6085d",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/richieste-orientamento/handler.ts",
+    "staging_sha256": "25f2e9af3516bdc2ee0741574447ea8efb02ee5d4ab34106678eb02ebacc8530",
+    "git_sha256": "25f2e9af3516bdc2ee0741574447ea8efb02ee5d4ab34106678eb02ebacc8530",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/richieste-orientamento/config.ts",
+    "staging_sha256": "605dbe20b2a5bd0f87879d0a203c09b27ec4de6e9c97804210395efbd0b3e2da",
+    "git_sha256": "605dbe20b2a5bd0f87879d0a203c09b27ec4de6e9c97804210395efbd0b3e2da",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/richieste-orientamento/identity.ts",
+    "staging_sha256": "4d81954e74c4b4edaed725c30f7f61e860efb60aefe71763149b37188e7adb16",
+    "git_sha256": "4d81954e74c4b4edaed725c30f7f61e860efb60aefe71763149b37188e7adb16",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richieste-orientamento",
+    "path": "supabase/functions/richieste-orientamento/repository.ts",
+    "staging_sha256": "e6aa6ca1e248ba6da62534a41b49b5889467b05d391ac3eb13e1e1a9ce195073",
+    "git_sha256": "e6aa6ca1e248ba6da62534a41b49b5889467b05d391ac3eb13e1e1a9ce195073",
+    "equal": true,
+    "equal_lf": true
+  },
+  {
+    "function": "richiesta-contatto",
+    "path": "supabase/functions/richiesta-contatto/index.ts",
+    "staging_sha256": "7042966c206e40a4a57b7952a7dccdb34cf98e494fc57652224e4d79c890855d",
+    "git_sha256": "c588de11fe4e5e36854205a0f8803367fffb40158076b1dfb40855a08b397019",
+    "equal": false,
+    "equal_lf": false
+  },
+  {
+    "function": "richiesta-contatto",
+    "path": "supabase/functions/richiesta-contatto/deno.json",
+    "staging_sha256": "a4d56fa9eb0f89f1001ef14e4e997f26f47e87707bb156d293c15e09b4a824a0",
+    "git_sha256": null,
+    "equal": false,
+    "equal_lf": false
+  }
+]

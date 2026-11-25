@@ -1,0 +1,8 @@
+{
+  "name": "janus-m0-tests",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node run-db.mjs" },
+  "dependencies": { "postgres": "3.4.8" }
+}

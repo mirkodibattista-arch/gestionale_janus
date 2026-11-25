@@ -1,0 +1,1139 @@
+{
+  "attachment_scope": "Metadati applicativi; auth.users rappresentata localmente solo dalla PK UUID.",
+  "staging": "rwaotjfhiyhndlgljuuo",
+  "collected_on": "2026-11-25",
+  "schemas": [
+    "auth",
+    "extensions",
+    "graphql",
+    "graphql_public",
+    "janus_privato",
+    "pgbouncer",
+    "private",
+    "public",
+    "realtime",
+    "storage",
+    "supabase_migrations",
+    "vault"
+  ],
+  "postgres": "17.11",
+  "data_api": {
+    "enabled": true,
+    "schemas": [
+      "graphql_public",
+      "public"
+    ],
+    "app_tables_exposed": 0,
+    "app_functions_exposed": 0,
+    "auto_expose_new_tables": false,
+    "extra_search_path": [
+      "public",
+      "extensions"
+    ],
+    "max_rows": 1000,
+    "pool_size": null
+  },
+  "counts": {
+    "orientamento": 2,
+    "studenti": 0,
+    "dati_personali": 0,
+    "referenti": 0,
+    "legami": 0,
+    "profili": 1,
+    "auth_users": 1,
+    "buckets": 0
+  },
+  "migrations": [
+    {
+      "version": "20261116134625",
+      "name": "create_student_core_tables"
+    },
+    {
+      "version": "20261118103539",
+      "name": "janus_orientation_readonly"
+    }
+  ],
+  "tables": [
+    {
+      "schema": "janus_privato",
+      "name": "profili_aziendali",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "utente_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "ruolo",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "attivo",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "creato_il",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "profili_aziendali_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (utente_id)"
+        },
+        {
+          "name": "profili_aziendali_ruolo_check",
+          "type": "c",
+          "definition": "CHECK ((ruolo = ANY (ARRAY['Admin'::text, 'Supervisore'::text, 'Segreteria'::text, 'Didattica'::text, 'Amministrazione'::text, 'Tutor'::text, 'Audit'::text])))"
+        },
+        {
+          "name": "profili_aziendali_utente_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (utente_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX profili_aziendali_pkey ON janus_privato.profili_aziendali USING btree (utente_id)",
+          "backs_constraint": true
+        }
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "referenti",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "cognome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "codice_fiscale",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "telefono",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "referenti_codice_fiscale_check",
+          "type": "c",
+          "definition": "CHECK (((codice_fiscale IS NULL) OR ((codice_fiscale = upper(btrim(codice_fiscale))) AND (codice_fiscale ~ '^[A-Z0-9]{16}$'::text))))"
+        },
+        {
+          "name": "referenti_cognome_check",
+          "type": "c",
+          "definition": "CHECK ((length(btrim(cognome)) > 0))"
+        },
+        {
+          "name": "referenti_nome_check",
+          "type": "c",
+          "definition": "CHECK ((length(btrim(nome)) > 0))"
+        },
+        {
+          "name": "referenti_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX referenti_pkey ON public.referenti USING btree (id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE UNIQUE INDEX referenti_codice_fiscale_uidx ON public.referenti USING btree (codice_fiscale) WHERE (codice_fiscale IS NOT NULL)",
+          "backs_constraint": false
+        },
+        {
+          "definition": "CREATE INDEX referenti_nome_cognome_idx ON public.referenti USING btree (lower(cognome), lower(nome))",
+          "backs_constraint": false
+        }
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "richieste_contatto",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "cognome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "telefono",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "indirizzo_interesse",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "modalita_interesse",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "messaggio",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "informativa_letta",
+          "type": "boolean",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "versione_informativa",
+          "type": "text",
+          "default": "'consultazione-v1'::text",
+          "not_null": true
+        },
+        {
+          "name": "consenso_marketing",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "stato",
+          "type": "text",
+          "default": "'nuova'::text",
+          "not_null": true
+        },
+        {
+          "name": "ricevuta_il",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "richieste_contatto_cognome_check",
+          "type": "c",
+          "definition": "CHECK (((length(btrim(cognome)) >= 1) AND (length(btrim(cognome)) <= 80)))"
+        },
+        {
+          "name": "richieste_contatto_email_check",
+          "type": "c",
+          "definition": "CHECK (((length(email) <= 254) AND (email ~* '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'::text)))"
+        },
+        {
+          "name": "richieste_contatto_indirizzo_interesse_check",
+          "type": "c",
+          "definition": "CHECK (((indirizzo_interesse IS NULL) OR (length(indirizzo_interesse) <= 120)))"
+        },
+        {
+          "name": "richieste_contatto_informativa_letta_check",
+          "type": "c",
+          "definition": "CHECK ((informativa_letta = true))"
+        },
+        {
+          "name": "richieste_contatto_messaggio_check",
+          "type": "c",
+          "definition": "CHECK (((messaggio IS NULL) OR (length(messaggio) <= 1500)))"
+        },
+        {
+          "name": "richieste_contatto_modalita_interesse_check",
+          "type": "c",
+          "definition": "CHECK (((modalita_interesse IS NULL) OR (modalita_interesse = ANY (ARRAY['gold_experience'::text, 'gold_academy_live'::text, 'gold_digital'::text]))))"
+        },
+        {
+          "name": "richieste_contatto_nome_check",
+          "type": "c",
+          "definition": "CHECK (((length(btrim(nome)) >= 1) AND (length(btrim(nome)) <= 80)))"
+        },
+        {
+          "name": "richieste_contatto_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "richieste_contatto_stato_check",
+          "type": "c",
+          "definition": "CHECK ((stato = ANY (ARRAY['nuova'::text, 'contattata'::text, 'in_valutazione'::text, 'chiusa'::text])))"
+        },
+        {
+          "name": "richieste_contatto_telefono_check",
+          "type": "c",
+          "definition": "CHECK (((length(telefono) >= 6) AND (length(telefono) <= 32)))"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX richieste_contatto_pkey ON public.richieste_contatto USING btree (id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE INDEX richieste_contatto_ricevuta_il_idx ON public.richieste_contatto USING btree (ricevuta_il DESC)",
+          "backs_constraint": false
+        },
+        {
+          "definition": "CREATE INDEX richieste_contatto_stato_ricevuta_idx ON public.richieste_contatto USING btree (stato, ricevuta_il DESC)",
+          "backs_constraint": false
+        }
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "studenti",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "codice",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "nome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "cognome",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "stato",
+          "type": "text",
+          "default": "'attivo'::text",
+          "not_null": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "studenti_codice_key",
+          "type": "u",
+          "definition": "UNIQUE (codice)"
+        },
+        {
+          "name": "studenti_cognome_check",
+          "type": "c",
+          "definition": "CHECK ((length(btrim(cognome)) > 0))"
+        },
+        {
+          "name": "studenti_nome_check",
+          "type": "c",
+          "definition": "CHECK ((length(btrim(nome)) > 0))"
+        },
+        {
+          "name": "studenti_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "studenti_stato_check",
+          "type": "c",
+          "definition": "CHECK ((stato = ANY (ARRAY['attivo'::text, 'sospeso'::text, 'concluso'::text, 'archiviato'::text])))"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_pkey ON public.studenti USING btree (id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_codice_key ON public.studenti USING btree (codice)",
+          "backs_constraint": true
+        }
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "studenti_dati_personali",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "studente_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "data_nascita",
+          "type": "date",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "luogo_nascita",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "codice_fiscale",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "telefono",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "indirizzo",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "comune",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "provincia",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "regione",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "cap",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "studenti_dati_personali_codice_fiscale_check",
+          "type": "c",
+          "definition": "CHECK (((codice_fiscale IS NULL) OR (codice_fiscale ~ '^[A-Z0-9]{16}$'::text)))"
+        },
+        {
+          "name": "studenti_dati_personali_codice_fiscale_key",
+          "type": "u",
+          "definition": "UNIQUE (codice_fiscale)"
+        },
+        {
+          "name": "studenti_dati_personali_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "studenti_dati_personali_studente_id_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (studente_id) REFERENCES studenti(id)"
+        },
+        {
+          "name": "studenti_dati_personali_studente_id_key",
+          "type": "u",
+          "definition": "UNIQUE (studente_id)"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_dati_personali_pkey ON public.studenti_dati_personali USING btree (id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_dati_personali_studente_id_key ON public.studenti_dati_personali USING btree (studente_id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_dati_personali_codice_fiscale_key ON public.studenti_dati_personali USING btree (codice_fiscale)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE INDEX studenti_dati_personali_studente_id_fk_idx ON public.studenti_dati_personali USING btree (studente_id)",
+          "backs_constraint": false
+        }
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "studenti_referenti",
+      "owner": "postgres",
+      "rls": true,
+      "force_rls": false,
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "not_null": true
+        },
+        {
+          "name": "studente_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "referente_id",
+          "type": "uuid",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "relazione",
+          "type": "text",
+          "default": null,
+          "not_null": true
+        },
+        {
+          "name": "qualifiche",
+          "type": "text[]",
+          "default": "ARRAY['contatto'::text]",
+          "not_null": true
+        },
+        {
+          "name": "rappresentanza_verificata",
+          "type": "boolean",
+          "default": "false",
+          "not_null": true
+        },
+        {
+          "name": "rappresentanza_verificata_il",
+          "type": "timestamp with time zone",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "rappresentanza_verificata_da",
+          "type": "uuid",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "default": null,
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "not_null": true
+        }
+      ],
+      "constraints": [
+        {
+          "name": "studenti_referenti_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "studenti_referenti_qualifiche_check",
+          "type": "c",
+          "definition": "CHECK (((cardinality(qualifiche) > 0) AND (qualifiche <@ ARRAY['contatto'::text, 'rappresentante_legale'::text, 'autorizzato_comunicazioni'::text, 'referente_amministrativo'::text])))"
+        },
+        {
+          "name": "studenti_referenti_referente_fk",
+          "type": "f",
+          "definition": "FOREIGN KEY (referente_id) REFERENCES referenti(id) ON DELETE RESTRICT"
+        },
+        {
+          "name": "studenti_referenti_relazione_check",
+          "type": "c",
+          "definition": "CHECK ((relazione = ANY (ARRAY['madre'::text, 'padre'::text, 'tutore_legale'::text, 'affidatario'::text, 'altro_familiare'::text, 'altro'::text])))"
+        },
+        {
+          "name": "studenti_referenti_studente_fk",
+          "type": "f",
+          "definition": "FOREIGN KEY (studente_id) REFERENCES studenti(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "studenti_referenti_univoco",
+          "type": "u",
+          "definition": "UNIQUE (studente_id, referente_id)"
+        },
+        {
+          "name": "studenti_referenti_verifica_check",
+          "type": "c",
+          "definition": "CHECK ((((rappresentanza_verificata = false) AND (rappresentanza_verificata_il IS NULL) AND (rappresentanza_verificata_da IS NULL)) OR ((rappresentanza_verificata = true) AND ('rappresentante_legale'::text = ANY (qualifiche)) AND (rappresentanza_verificata_il IS NOT NULL) AND (rappresentanza_verificata_da IS NOT NULL))))"
+        },
+        {
+          "name": "studenti_referenti_verificatore_fk",
+          "type": "f",
+          "definition": "FOREIGN KEY (rappresentanza_verificata_da) REFERENCES auth.users(id) ON DELETE RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_referenti_pkey ON public.studenti_referenti USING btree (id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE UNIQUE INDEX studenti_referenti_univoco ON public.studenti_referenti USING btree (studente_id, referente_id)",
+          "backs_constraint": true
+        },
+        {
+          "definition": "CREATE INDEX studenti_referenti_referente_id_idx ON public.studenti_referenti USING btree (referente_id)",
+          "backs_constraint": false
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "cmd": "SELECT",
+      "qual": "true",
+      "roles": [
+        "janus_orientation_reader"
+      ],
+      "tablename": "profili_aziendali",
+      "permissive": "PERMISSIVE",
+      "policyname": "janus_orientation_reader_profili",
+      "schemaname": "janus_privato",
+      "with_check": null
+    },
+    {
+      "cmd": "SELECT",
+      "qual": "true",
+      "roles": [
+        "janus_orientation_reader"
+      ],
+      "tablename": "richieste_contatto",
+      "permissive": "PERMISSIVE",
+      "policyname": "janus_orientation_reader_richieste",
+      "schemaname": "public",
+      "with_check": null
+    }
+  ],
+  "triggers": [
+    [
+      "public",
+      "referenti",
+      "CREATE TRIGGER referenti_set_updated_at BEFORE UPDATE ON public.referenti FOR EACH ROW EXECUTE FUNCTION private.janus_set_updated_at()",
+      "O"
+    ],
+    [
+      "public",
+      "studenti",
+      "CREATE TRIGGER studenti_set_updated_at BEFORE UPDATE ON public.studenti FOR EACH ROW EXECUTE FUNCTION private.janus_set_updated_at()",
+      "O"
+    ],
+    [
+      "public",
+      "studenti_dati_personali",
+      "CREATE TRIGGER studenti_dati_personali_set_updated_at BEFORE UPDATE ON public.studenti_dati_personali FOR EACH ROW EXECUTE FUNCTION private.janus_set_updated_at()",
+      "O"
+    ],
+    [
+      "public",
+      "studenti_referenti",
+      "CREATE TRIGGER studenti_referenti_set_updated_at BEFORE UPDATE ON public.studenti_referenti FOR EACH ROW EXECUTE FUNCTION private.janus_set_updated_at()",
+      "O"
+    ]
+  ],
+  "functions": [
+    {
+      "acl": [
+        "postgres=X/postgres"
+      ],
+      "name": "private.janus_set_updated_at",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION private.janus_set_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nBEGIN\r\n    NEW.updated_at = now();\r\n    RETURN NEW;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres"
+      ],
+      "name": "public.rls_auto_enable",
+      "owner": "postgres",
+      "definition": "CREATE OR REPLACE FUNCTION public.rls_auto_enable()\n RETURNS event_trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE\n  cmd record;\n  tbl name;\nBEGIN\n  FOR cmd IN\n    SELECT *\n    FROM pg_event_trigger_ddl_commands()\n    WHERE command_tag IN ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')\n      AND object_type IN ('table','partitioned table')\n  LOOP\n     IF cmd.schema_name IS NOT NULL AND cmd.schema_name IN ('public') AND cmd.schema_name NOT IN ('pg_catalog','information_schema') AND cmd.schema_name NOT LIKE 'pg_toast%' AND cmd.schema_name NOT LIKE 'pg_temp%' THEN\n      BEGIN\n        SELECT c.relname INTO tbl FROM pg_catalog.pg_class c WHERE c.oid = cmd.objid;\n        EXECUTE format('alter table if exists %I.%I enable row level security', cmd.schema_name, tbl);\n        RAISE LOG 'rls_auto_enable: enabled RLS on %', cmd.object_identity;\n      EXCEPTION\n        WHEN OTHERS THEN\n          RAISE LOG 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;\n      END;\n     ELSE\n        RAISE LOG 'rls_auto_enable: skip % (either system schema or not in enforced list: %.)', cmd.object_identity, cmd.schema_name;\n     END IF;\n  END LOOP;\nEND;\n$function$\n"
+    }
+  ],
+  "event_trigger": [
+    {
+      "name": "ensure_rls",
+      "tags": [
+        "CREATE TABLE",
+        "CREATE TABLE AS",
+        "SELECT INTO"
+      ],
+      "event": "ddl_command_end",
+      "enabled": "O"
+    }
+  ],
+  "roles": [
+    {
+      "name": "anon",
+      "login": false,
+      "bypass": false,
+      "inherit": true
+    },
+    {
+      "name": "authenticated",
+      "login": false,
+      "bypass": false,
+      "inherit": true
+    },
+    {
+      "name": "authenticator",
+      "login": true,
+      "bypass": false,
+      "inherit": false
+    },
+    {
+      "name": "janus_orientation_edge",
+      "login": true,
+      "bypass": false,
+      "inherit": false
+    },
+    {
+      "name": "janus_orientation_reader",
+      "login": false,
+      "bypass": false,
+      "inherit": false
+    },
+    {
+      "name": "service_role",
+      "login": false,
+      "bypass": true,
+      "inherit": true
+    }
+  ],
+  "schema_acl": [
+    [
+      "janus_privato",
+      [
+        "postgres=UC/postgres",
+        "janus_orientation_reader=U/postgres"
+      ]
+    ],
+    [
+      "private",
+      null
+    ],
+    [
+      "public",
+      [
+        "pg_database_owner=UC/pg_database_owner",
+        "=U/pg_database_owner",
+        "postgres=U/pg_database_owner",
+        "anon=U/pg_database_owner",
+        "authenticated=U/pg_database_owner",
+        "service_role=U/pg_database_owner",
+        "janus_orientation_reader=U/pg_database_owner"
+      ]
+    ]
+  ],
+  "table_grants": null,
+  "column_grants": [
+    [
+      "janus_orientation_reader",
+      "janus_privato",
+      "profili_aziendali",
+      "SELECT",
+      "attivo"
+    ],
+    [
+      "janus_orientation_reader",
+      "janus_privato",
+      "profili_aziendali",
+      "SELECT",
+      "ruolo"
+    ],
+    [
+      "janus_orientation_reader",
+      "janus_privato",
+      "profili_aziendali",
+      "SELECT",
+      "utente_id"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "cognome"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "email"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "id"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "indirizzo_interesse"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "messaggio"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "modalita_interesse"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "nome"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "ricevuta_il"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "stato"
+    ],
+    [
+      "janus_orientation_reader",
+      "public",
+      "richieste_contatto",
+      "SELECT",
+      "telefono"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "cognome"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "consenso_marketing"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "email"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "indirizzo_interesse"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "informativa_letta"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "messaggio"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "modalita_interesse"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "nome"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "telefono"
+    ],
+    [
+      "service_role",
+      "public",
+      "richieste_contatto",
+      "INSERT",
+      "versione_informativa"
+    ]
+  ],
+  "role_membership": [
+    [
+      "authenticator",
+      "anon",
+      true,
+      false,
+      false
+    ],
+    [
+      "authenticator",
+      "authenticated",
+      true,
+      false,
+      false
+    ],
+    [
+      "authenticator",
+      "service_role",
+      true,
+      false,
+      false
+    ],
+    [
+      "janus_orientation_edge",
+      "janus_orientation_reader",
+      true,
+      false,
+      false
+    ]
+  ],
+  "comments": [
+    [
+      "public",
+      "referenti",
+      null,
+      "Anagrafica condivisa dei referenti degli studenti JANUS"
+    ],
+    [
+      "public",
+      "studenti_referenti",
+      null,
+      "Associazione tra studenti e referenti, con qualifiche e verifica della rappresentanza legale"
+    ],
+    [
+      "public",
+      "richieste_contatto",
+      null,
+      "Richieste pubbliche di orientamento/preventivo; non costituiscono iscrizioni ufficiali."
+    ],
+    [
+      "public",
+      "richieste_contatto",
+      "versione_informativa",
+      "Identificativo della versione del testo informativo mostrato nel form."
+    ]
+  ],
+  "event_handler": "public.rls_auto_enable",
+  "role_settings": [
+    [
+      "janus_orientation_edge",
+      6,
+      null,
+      "default_transaction_read_only=on"
+    ],
+    [
+      "janus_orientation_edge",
+      6,
+      null,
+      "statement_timeout=3s"
+    ],
+    [
+      "janus_orientation_edge",
+      6,
+      null,
+      "idle_in_transaction_session_timeout=5s"
+    ],
+    [
+      "janus_orientation_reader",
+      -1,
+      null,
+      null
+    ]
+  ],
+  "edge_functions": [
+    {
+      "slug": "richieste-orientamento",
+      "version": 3,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "ezbr_sha256": "59898a1695ecf8ef61e26d082cb7daaa382e68b4822ff60d5591712441894e62",
+      "import_map": false,
+      "files": [
+        "richieste-orientamento/index.ts",
+        "_shared/janusOrientation.ts",
+        "richieste-orientamento/handler.ts",
+        "richieste-orientamento/config.ts",
+        "richieste-orientamento/identity.ts",
+        "richieste-orientamento/repository.ts"
+      ]
+    },
+    {
+      "slug": "richiesta-contatto",
+      "version": 4,
+      "status": "ACTIVE",
+      "verify_jwt": false,
+      "ezbr_sha256": "0395da17b2cfe4d8615fdb90f443dcd7fc25d496856a595005a2a49688bc18eb",
+      "import_map": true,
+      "files": [
+        "index.ts",
+        "deno.json"
+      ]
+    }
+  ]
+}
