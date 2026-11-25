@@ -16,6 +16,8 @@ const m2Actions = new Set(["annualita", "variante", "profilo", "offerta", "compa
 const m3Actions = new Set(["tariffa", "pubblicatariffa", "cessatariffa", "tariffario", "politica", "incarica",
   "prepara", "autorizzasconto", "conferma", "incasso", "storno", "rettifica", "verifica", "evidenza", "sollecito",
   "riscontro", "storico", "storicoeffettivo", "audit", "auditconfig"]);
+const m4Actions = new Set(["stato", "decisione", "attiva", "audit", "riconcilia", "revoca", "revocaprova",
+  "configuraprerequisito", "riscontrodidattico"]);
 const errors = new Map([
   ["28000", [401, "sessione_non_valida"]], ["42501", [403, "accesso_negato"]],
   ["P0002", [404, "pratica_non_disponibile"]], ["40001", [409, "conflitto"]],
@@ -71,7 +73,7 @@ function respond(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-export function createM1Server({ jwks, db, m2 = false, m3 = false, onError = () => {} }) {
+export function createM1Server({ jwks, db, m2 = false, m3 = false, m4 = false, onError = () => {} }) {
   if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0 ||
       jwks.keys.some(key => !["EC", "RSA"].includes(key?.kty) || key.d || key.k)) {
     throw new Error("Servono chiavi JWKS pubbliche del progetto locale.");
@@ -80,9 +82,10 @@ export function createM1Server({ jwks, db, m2 = false, m3 = false, onError = () 
 
   return createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, async (request, response) => {
     try {
-      const route = /^\/v1\/(pratiche|iscrizioni-m2|iscrizioni-m3)\/([a-z0-9]+)$/.exec(request.url);
+      const route = /^\/v1\/(pratiche|iscrizioni-m2|iscrizioni-m3|iscrizioni-m4)\/([a-z0-9]+)$/.exec(request.url);
       const [, namespace, action] = route ?? [];
-      const allowed = namespace === "iscrizioni-m3" ? m3 && m3Actions.has(action)
+      const allowed = namespace === "iscrizioni-m4" ? m4 && m4Actions.has(action)
+        : namespace === "iscrizioni-m3" ? m3 && m3Actions.has(action)
         : namespace === "iscrizioni-m2" ? m2 && m2Actions.has(action) : actions.has(action);
       if (!allowed) throw new HttpError(404, "rotta_non_disponibile");
       if (request.method !== "POST") throw new HttpError(405, "metodo_non_consentito");
@@ -104,7 +107,8 @@ export function createM1Server({ jwks, db, m2 = false, m3 = false, onError = () 
       }
 
       const input = await readInput(request);
-      const command = namespace === "iscrizioni-m3" ? db`janus_economia.esegui`
+      const command = namespace === "iscrizioni-m4" ? db`janus_attivazione.esegui`
+        : namespace === "iscrizioni-m3" ? db`janus_economia.esegui`
         : namespace === "iscrizioni-m2" ? db`janus_catalogo.esegui` : db`janus_iscrizioni.esegui`;
       const [result] = await db`select ${command}(
         ${claims.sub}::uuid, ${claims.session_id}::uuid, ${action}, ${db.json(input)}::jsonb
@@ -130,7 +134,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const jwks = JSON.parse(await readFile(jwksPath, "utf8"));
   const db = openGateway();
   const server = createM1Server({ jwks, db, m2: process.env.JANUS_M2_LOCAL_ENABLED === "1",
-    m3: process.env.JANUS_M3_LOCAL_ENABLED === "1", onError: code => console.error("JANUS locale:", code) });
+    m3: process.env.JANUS_M3_LOCAL_ENABLED === "1", m4: process.env.JANUS_M4_LOCAL_ENABLED === "1",
+    onError: code => console.error("JANUS locale:", code) });
   server.listen(55433, host, () => console.log("JANUS M1 locale · http://127.0.0.1:55433"));
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, () => server.close(() => db.end({ timeout: 3 })));
