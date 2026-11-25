@@ -1,0 +1,125 @@
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createLocalJWKSet, jwtVerify } from "jose";
+import postgres from "postgres";
+
+const host = "127.0.0.1";
+const issuer = "http://127.0.0.1:54321/auth/v1";
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const actions = new Set(["crea", "converti", "elenco", "dettaglio", "salva", "congela",
+  "revisioni", "revisione", "assegna", "collega", "audit"]);
+const errors = new Map([
+  ["28000", [401, "sessione_non_valida"]], ["42501", [403, "accesso_negato"]],
+  ["P0002", [404, "pratica_non_disponibile"]], ["40001", [409, "conflitto"]],
+  ["40P01", [409, "conflitto"]], ["22023", [422, "input_non_valido"]],
+  ["22P02", [422, "input_non_valido"]], ["22003", [422, "input_non_valido"]],
+  ["23502", [422, "input_non_valido"]], ["23503", [422, "riferimento_non_valido"]],
+  ["23514", [422, "input_non_valido"]], ["57014", [503, "servizio_indisponibile"]],
+]);
+
+export function openGateway() {
+  return postgres({
+    host, port: 55432, database: "janus_m0", username: "janus_m1_gateway",
+    password: process.env.JANUS_M1_LOCAL_DB_PASSWORD ?? "", ssl: false,
+    max: 4, prepare: false, fetch_types: false, connect_timeout: 3,
+    connection: { application_name: "janus_m1_http" },
+    onnotice: () => {},
+  });
+}
+
+async function readInput(request) {
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] ?? "")) {
+    throw new HttpError(415, "formato_non_valido");
+  }
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 10_240) throw new HttpError(413, "richiesta_troppo_grande");
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
+    return body;
+  } catch {
+    throw new HttpError(400, "json_non_valido");
+  }
+}
+class HttpError extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+  }
+}
+
+function respond(response, status, data) {
+  response.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  response.end(JSON.stringify(data));
+}
+
+export function createM1Server({ jwks, db, onError = () => {} }) {
+  if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0 ||
+      jwks.keys.some(key => !["EC", "RSA"].includes(key?.kty) || key.d || key.k)) {
+    throw new Error("Servono chiavi JWKS pubbliche del progetto locale.");
+  }
+  const getKey = createLocalJWKSet(jwks);
+
+  return createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, async (request, response) => {
+    try {
+      const action = /^\/v1\/pratiche\/([a-z]+)$/.exec(request.url)?.[1];
+      if (!actions.has(action)) throw new HttpError(404, "rotta_non_disponibile");
+      if (request.method !== "POST") throw new HttpError(405, "metodo_non_consentito");
+
+      const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? "")?.[1];
+      if (!token || token.length > 4096) throw new HttpError(401, "sessione_non_valida");
+      let claims;
+      try {
+        ({ payload: claims } = await jwtVerify(token, getKey, {
+          issuer, audience: "authenticated", algorithms: ["ES256", "RS256"],
+          requiredClaims: ["exp", "sub", "session_id"],
+        }));
+      } catch {
+        throw new HttpError(401, "sessione_non_valida");
+      }
+      if (claims.role !== "authenticated" || claims.is_anonymous === true ||
+          typeof claims.session_id !== "string" || !uuid.test(claims.session_id) || !uuid.test(claims.sub)) {
+        throw new HttpError(401, "sessione_non_valida");
+      }
+
+      const input = await readInput(request);
+      const [result] = await db`select janus_iscrizioni.esegui(
+        ${claims.sub}::uuid, ${claims.session_id}::uuid, ${action}, ${db.json(input)}::jsonb
+      ) as dato`;
+      respond(response, 200, { dato: result.dato });
+    } catch (error) {
+      if (!request.complete) response.setHeader("Connection", "close");
+      if (error instanceof HttpError) {
+        respond(response, error.status, { errore: error.message });
+        return;
+      }
+      const expected = errors.get(error.code);
+      if (!expected) onError(error.code ?? "errore_interno");
+      const [status, code] = expected ?? [503, "servizio_indisponibile"];
+      respond(response, status, { errore: code });
+    }
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const jwksPath = process.env.JANUS_M1_LOCAL_JWKS;
+  if (!jwksPath) throw new Error("Imposta JANUS_M1_LOCAL_JWKS al file di chiavi pubbliche locali.");
+  const jwks = JSON.parse(await readFile(jwksPath, "utf8"));
+  const db = openGateway();
+  const server = createM1Server({ jwks, db, onError: code => console.error("JANUS M1:", code) });
+  server.listen(55433, host, () => console.log("JANUS M1 locale · http://127.0.0.1:55433"));
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => server.close(() => db.end({ timeout: 3 })));
+  }
+}
