@@ -10,12 +10,16 @@ const issuer = "http://127.0.0.1:54321/auth/v1";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const actions = new Set(["crea", "converti", "elenco", "dettaglio", "salva", "congela",
   "revisioni", "revisione", "assegna", "collega", "audit"]);
+const m2Actions = new Set(["annualita", "variante", "profilo", "offerta", "compatibilita",
+  "autorizza", "pubblica", "ritira", "offertastato", "stato", "proponi", "presenta", "avviaverifica",
+  "integra", "assegnadidattica", "approva", "respingi", "evidenza", "auditm2"]);
 const errors = new Map([
   ["28000", [401, "sessione_non_valida"]], ["42501", [403, "accesso_negato"]],
   ["P0002", [404, "pratica_non_disponibile"]], ["40001", [409, "conflitto"]],
   ["40P01", [409, "conflitto"]], ["22023", [422, "input_non_valido"]],
   ["22P02", [422, "input_non_valido"]], ["22003", [422, "input_non_valido"]],
-  ["23502", [422, "input_non_valido"]], ["23503", [422, "riferimento_non_valido"]],
+  ["23505", [409, "conflitto"]], ["22007", [422, "input_non_valido"]],
+  ["22008", [422, "input_non_valido"]], ["23502", [422, "input_non_valido"]], ["23503", [422, "riferimento_non_valido"]],
   ["23514", [422, "input_non_valido"]], ["57014", [503, "servizio_indisponibile"]],
 ]);
 
@@ -64,7 +68,7 @@ function respond(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-export function createM1Server({ jwks, db, onError = () => {} }) {
+export function createM1Server({ jwks, db, m2 = false, onError = () => {} }) {
   if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0 ||
       jwks.keys.some(key => !["EC", "RSA"].includes(key?.kty) || key.d || key.k)) {
     throw new Error("Servono chiavi JWKS pubbliche del progetto locale.");
@@ -73,8 +77,10 @@ export function createM1Server({ jwks, db, onError = () => {} }) {
 
   return createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, async (request, response) => {
     try {
-      const action = /^\/v1\/pratiche\/([a-z]+)$/.exec(request.url)?.[1];
-      if (!actions.has(action)) throw new HttpError(404, "rotta_non_disponibile");
+      const route = /^\/v1\/(pratiche|iscrizioni-m2)\/([a-z0-9]+)$/.exec(request.url);
+      const [, namespace, action] = route ?? [];
+      const m2Route = namespace === "iscrizioni-m2";
+      if (!(m2Route ? m2 && m2Actions.has(action) : actions.has(action))) throw new HttpError(404, "rotta_non_disponibile");
       if (request.method !== "POST") throw new HttpError(405, "metodo_non_consentito");
 
       const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? "")?.[1];
@@ -94,7 +100,8 @@ export function createM1Server({ jwks, db, onError = () => {} }) {
       }
 
       const input = await readInput(request);
-      const [result] = await db`select janus_iscrizioni.esegui(
+      const command = m2Route ? db`janus_catalogo.esegui` : db`janus_iscrizioni.esegui`;
+      const [result] = await db`select ${command}(
         ${claims.sub}::uuid, ${claims.session_id}::uuid, ${action}, ${db.json(input)}::jsonb
       ) as dato`;
       respond(response, 200, { dato: result.dato });
@@ -117,7 +124,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (!jwksPath) throw new Error("Imposta JANUS_M1_LOCAL_JWKS al file di chiavi pubbliche locali.");
   const jwks = JSON.parse(await readFile(jwksPath, "utf8"));
   const db = openGateway();
-  const server = createM1Server({ jwks, db, onError: code => console.error("JANUS M1:", code) });
+  const server = createM1Server({ jwks, db, m2: process.env.JANUS_M2_LOCAL_ENABLED === "1",
+    onError: code => console.error("JANUS locale:", code) });
   server.listen(55433, host, () => console.log("JANUS M1 locale · http://127.0.0.1:55433"));
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, () => server.close(() => db.end({ timeout: 3 })));

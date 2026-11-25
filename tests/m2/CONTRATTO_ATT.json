@@ -1,0 +1,16 @@
+{
+  "versione": 1,
+  "fase": "ATT",
+  "stato": "contratto",
+  "revisione": ["domanda_id", "revisione", "offerta_id", "valutazione_id"],
+  "regole": {
+    "ATT-01": ["decisione_corrente", "evidenze_essenziali_correnti"],
+    "ATT-02": ["identita_forte", "riconciliazione_corrente"],
+    "ATT-03": ["versione_contratto", "stato_firme"],
+    "ATT-04": ["pagamento_esigibile", "riscontro_economico"],
+    "ATT-05": ["accordo_dilazione", "scadenza", "autorizzazione_deroga"],
+    "ATT-06": ["versioni_offerte", "periodi_servizio", "classi", "esiti_compatibilita"],
+    "ATT-07": ["coerenza_domanda_revisione_decisione", "riferimento_idempotente"],
+    "ATT-08": ["prerequisito_didattico", "esito_evidenza_corrente"]
+  }
+}
