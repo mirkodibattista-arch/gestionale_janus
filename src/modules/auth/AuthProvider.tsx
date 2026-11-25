@@ -9,6 +9,7 @@ import { createDemoAuthService, DEMO_SESSION_KEY } from "./demoAuthService";
 import type { AuthSession } from "./types";
 import { realClient } from "./realAuth";
 import { useRealAuth } from "./useRealAuth";
+import { localMode, LocalApiError, persistentAdapter as api, type LocalProfile } from "../campus-local/api";
 
 const demoEnabled = (import.meta.env.VITE_AUTH_MODE ?? "demo") === "demo";
 const service = createDemoAuthService({
@@ -81,7 +82,42 @@ function RealAuthProvider({ children, client }: {
   );
 }
 
+function localSession(profile: LocalProfile): AuthSession {
+  return { user:{id:profile.id,email:profile.email,displayName:profile.ruolo},role:profile.ruolo,mode:"local",expiresAt:profile.scade };
+}
+function LocalAuthProvider({children}:{children:ReactNode}) {
+  const [session,setSession] = useState<AuthSession|null>(null);
+  const [loading,setLoading] = useState(true);
+  const [notice,setNotice] = useState("");
+  useEffect(()=>{
+    let live=true;
+    api.call("campus-locale","profilo",{}).then(profile=>{if(live)setSession(localSession(profile));})
+      .catch(error=>{if(live && (!(error instanceof LocalApiError) || error.status!==401)) setNotice(error.message);})
+      .finally(()=>{if(live)setLoading(false);});
+    return ()=>{live=false;};
+  },[]);
+  useEffect(()=>{
+    if(!session)return;
+    const expire=()=>{setSession(null);setNotice("Sessione scaduta. Accedi di nuovo.");};
+    window.addEventListener("janus-local-expired",expire);
+    const timer=window.setTimeout(expire,Math.max(session.expiresAt-Date.now(),0));
+    return ()=>{window.removeEventListener("janus-local-expired",expire);window.clearTimeout(timer);};
+  },[session]);
+  const signIn=async(email:string,password:string)=>{
+    const result=localSession(await api.call("campus-locale","accedi",{email,password}));
+    setSession(result);setNotice("");return result;
+  };
+  const signOut=async()=>{
+    await api.call("campus-locale","esci",{});
+    setSession(null);
+  };
+  return <AuthContext.Provider value={{ session,loading,notice,signIn,signOut,token:null,demoEnabled:false,realEnabled:true }}>
+    {children}
+  </AuthContext.Provider>;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  if (localMode) return <LocalAuthProvider>{children}</LocalAuthProvider>;
   return realClient
     ? <RealAuthProvider client={realClient}>{children}</RealAuthProvider>
     : <DemoAuthProvider>{children}</DemoAuthProvider>;

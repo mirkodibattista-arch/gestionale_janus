@@ -13,6 +13,7 @@ import { Brand } from "../components/Brand";
 import { useAuth } from "../modules/auth/AuthProvider";
 import { demoAccounts } from "../modules/auth/demoAccounts";
 import { navigate } from "../routing/routes";
+import { localMode } from "../modules/campus-local/api";
 import { sessionPath } from "../routing/portals";
 
 export function LoginPage({ notice }: { notice?: string }) {
@@ -83,7 +84,7 @@ export function LoginPage({ notice }: { notice?: string }) {
               </div>
             </div>
             <div className="auth-demo-note">
-              <span className="demo-light" /> {realEnabled ? "Accesso aziendale · Ambiente di collaudo" : "Ambiente demo locale · Solo identità fittizie"}
+              <span className="demo-light" /> {localMode ? "Backend locale · Solo identità sintetiche" : realEnabled ? "Accesso aziendale · Ambiente di collaudo" : "Ambiente demo locale · Solo identità fittizie"}
             </div>
           </section>
           <section className="auth-card" aria-labelledby="login-title">
@@ -93,7 +94,7 @@ export function LoginPage({ notice }: { notice?: string }) {
             <div className="auth-eyebrow">BENVENUTO NEL CAMPUS</div>
             <h2 id="login-title">Accedi a JANUS</h2>
             <p>
-              {realEnabled
+              {localMode ? "Accedi con il tuo account sintetico generato per il collaudo locale." : realEnabled
                 ? "Accedi con il tuo account JANUS per consultare le richieste di orientamento."
                 : "Usa il tuo account demo. Riconosciamo automaticamente il ruolo e il tuo portale."}
             </p>
@@ -118,7 +119,7 @@ export function LoginPage({ notice }: { notice?: string }) {
                   id="login-email"
                   type="email"
                   autoComplete="username"
-                  placeholder={realEnabled ? "La tua email aziendale" : "nome@janus-demo.test"}
+                  placeholder={localMode ? "operatore@janus-local.test" : realEnabled ? "La tua email aziendale" : "nome@janus-demo.test"}
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);

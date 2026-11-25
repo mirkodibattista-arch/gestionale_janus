@@ -112,7 +112,7 @@ export function parseRoute(input: string): AppRoute {
   const student = /^\/campus\/studente\/([a-z-]+)$/.exec(path);
   if (student)
     return { page: "campus", portal: "studente", moduleId: student[1] };
-  const application = /^\/campus\/iscrizioni\/(demo-[0-9a-f-]{3,36})$/.exec(path);
+  const application = /^\/campus\/iscrizioni\/(demo-[0-9a-f-]{3,36}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
   if (application)
     return { page: "campus", portal: "azienda", moduleId: "iscrizioni", applicationId: application[1] };
   const staff = /^\/campus\/([a-z-]+)$/.exec(path);

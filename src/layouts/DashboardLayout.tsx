@@ -12,20 +12,27 @@ type DashboardLayoutProps = {
   children: ReactNode;
   session: AuthSession;
   activeModule?: CampusModuleId;
+  localLinks?: readonly CampusModuleId[];
 };
 export function DashboardLayout({
   children,
   session,
   activeModule = "dashboard",
+  localLinks,
 }: DashboardLayoutProps) {
   const { theme, toggleTheme } = useCampusTheme();
   const { signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
-  const links = roleModules[session.role];
-  const logout = () => {
-    signOut();
-    navigate("/login");
+  const links = localLinks ?? roleModules[session.role];
+  const local = session.mode === "local";
+  const [logoutError,setLogoutError] = useState("");
+  const logout = async () => {
+    try {
+      if (local) { await signOut(); window.location.assign("/login"); }
+      else { signOut(); navigate("/login"); }
+    }
+    catch (error) { setLogoutError(error instanceof Error ? error.message : "Uscita non riuscita."); }
   };
   const navLinks = () =>
     links.map((id) => {
@@ -53,7 +60,7 @@ export function DashboardLayout({
           <Brand />
         </a>
         <div className="demo-pill">
-          <span /> DEMO LOCALE
+          <span /> {local ? "BACKEND LOCALE" : "DEMO LOCALE"}
         </div>
         <div className="dash-nav-label">PORTALE AZIENDALE</div>
         <nav
@@ -67,7 +74,7 @@ export function DashboardLayout({
           <ShieldCheck size={17} />
           <div>
             <b>{session.role}</b>
-            <span>Account demo · sessione locale</span>
+            <span>{local ? "Account sintetico · sessione server" : "Account demo · sessione locale"}</span>
           </div>
         </div>
       </aside>
@@ -97,19 +104,20 @@ export function DashboardLayout({
             <b>{session.role}</b>
             <span>{session.user.email}</span>
           </div>
-          <button
+          {!local && <button
             className="icon-button"
             aria-label="Notifiche"
             aria-expanded={noticeOpen}
             onClick={() => setNoticeOpen(!noticeOpen)}
           >
             <Bell size={18} />
-          </button>
-          <button className="campus-logout" onClick={logout}>
+          </button>}
+          <button className="campus-logout" aria-label="Esci" onClick={logout}>
             <LogOut size={16} />
             <span>Esci</span>
           </button>
         </header>
+        {logoutError && <div role="alert" className="campus-notice">{logoutError}</div>}
         {noticeOpen && (
           <div className="campus-notice" role="status">
             Nessuna nuova notifica nella demo locale.
@@ -127,7 +135,7 @@ export function DashboardLayout({
           {children}
           <footer className="dash-footer">
             <span>JANUS · Ambiente dimostrativo</span>
-            <span>Solo dati sintetici · Accesso demo {session.role}</span>
+            <span>Solo dati sintetici · {local ? "Accesso persistente" : "Accesso demo"} {session.role}</span>
           </footer>
         </div>
       </section>

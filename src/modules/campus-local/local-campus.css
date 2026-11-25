@@ -1,0 +1,30 @@
+.local-campus { display: grid; gap: 1rem; min-width: 0; }
+.local-campus h2, .local-campus h3 { margin: 0; }
+.local-campus p { margin: .35rem 0; }
+.local-panel, .local-stack, .local-form { display: grid; gap: .85rem; min-width: 0; overflow-wrap: anywhere; }
+.local-actions, .local-title, .local-counts { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.local-fields, .local-dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: .75rem; }
+.local-campus label { display: grid; gap: .3rem; }
+.local-campus input:not([type=checkbox]), .local-campus select {
+  color: inherit; background: var(--cp-surface, transparent); border: 1px solid currentColor; min-width: 0; width: 100%;
+  border-radius: .5rem; padding: .45rem .55rem; min-height: 2.5rem;
+}
+.local-campus select option { color:#182238; background:#fff; }
+.local-campus .local-check { display: inline-flex; align-items: center; gap: .25rem; margin-inline-end: .65rem; }
+.local-detail-grid { display: grid; grid-template-columns: minmax(12rem,1fr) minmax(0,3fr); align-items: start; gap: 1rem; }
+.local-sections { display: grid; align-content: start; gap: .35rem; }
+.local-sections button { text-align: left; }
+.local-sections [aria-current=page] { border-color:#778cff; box-shadow: inset 3px 0 #778cff; }
+.local-list, .local-rules ul { list-style: none; padding: 0; margin: .45rem 0; }
+.local-list li, .local-rules li { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; padding: .45rem 0; border-bottom: 1px solid #7f8db541; }
+.local-rules li[data-blocked=true], .local-error { color:#b84540; }
+.dark .local-rules li[data-blocked=true], .dark .local-error { color:#ffb2a6; }
+.local-success { font-weight: 600; }
+.local-counts span { padding: .3rem .55rem; border: 1px solid #7f8db541; border-radius: .5rem; }
+.local-dl dd { margin: 0; }
+.local-dl dt { font-weight: 600; }
+.local-campus a { text-decoration: underline; text-underline-offset: .18rem; }
+@media(max-width: 760px) {
+  .local-detail-grid {grid-template-columns:minmax(0,1fr);}
+  .local-sections {grid-template-columns:repeat(2,minmax(0,1fr));}
+}

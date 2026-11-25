@@ -1,6 +1,7 @@
 import { OrientationPage } from "./pages/OrientationPage";
 import { useOrientationForm } from "./modules/orientation/hooks/useOrientationForm";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { localMode } from "./modules/campus-local/api";
 import { StudentPortalPage } from "./modules/student-portal/StudentPortalPage";
 import { portalForRole, portalPath, sessionPath } from "./routing/portals";
 import { canReadOrientation, orientationPath } from "../supabase/functions/_shared/janusOrientation";
@@ -14,6 +15,8 @@ import { LoginPage } from "./pages/LoginPage";
 
 import { canAccessModule, isModuleId, navigate } from "./routing/routes";
 import { useAppRoute } from "./routing/useAppRoute";
+
+const LocalCampus=lazy(()=>import("./modules/campus-local/LocalCampus").then(module=>({default:module.LocalCampus})));
 
 function PortalRedirect({ to }: { to: string }) {
   useEffect(() => {
@@ -29,7 +32,10 @@ function AppRoutes() {
     return (
       <OrientationPage
         onDashboard={() => navigate("/login")}
-        controller={orientationForm}
+        controller={localMode ? { ...orientationForm, submit: async event => {
+          event.preventDefault();
+          orientationForm.setError("Invio pubblico sospeso nel collaudo isolato. Usa la coda sintetica in dashboard.");
+        }} : orientationForm}
         formOnly={route.page === "orientation"}
       />
     );
@@ -45,6 +51,13 @@ function AppRoutes() {
     return (
       <LoginPage notice={notice || "Accedi per aprire il campus."} />
     );
+  if (session.mode === "local") {
+    if (route.portal === "studente") return <AccessDeniedPage />;
+    if (route.applicationId?.startsWith("demo-")) return <AccessDeniedPage notFound />;
+    return <Suspense fallback={<p role="status">Caricamento campus locale…</p>}>
+      <LocalCampus key={session.user.id} session={session} module={route.moduleId} applicationId={route.applicationId}/>
+    </Suspense>;
+  }
   if (session.mode === "supabase") {
     if (route.portal === "studente" || !canReadOrientation(session.role) || !token) {
       return <AccessDeniedPage />;
@@ -84,6 +97,7 @@ function AppRoutes() {
   );
 }
 export default function App() {
+  if (localMode) return <AuthProvider><AppRoutes /></AuthProvider>;
   return (
     <AuthProvider>
       <CampusProvider>

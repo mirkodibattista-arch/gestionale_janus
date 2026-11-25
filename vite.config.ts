@@ -4,10 +4,21 @@ import tailwindcss from "@tailwindcss/vite";
 import { isStagingAuthConfig } from "./src/modules/auth/stagingConfig";
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, ".", "VITE_");
+  const env = { ...loadEnv(mode, ".", "VITE_"), ...process.env };
   if (env.VITE_AUTH_MODE === "supabase"
     && !isStagingAuthConfig(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)) {
     throw new Error("Il login Supabase richiede l'URL staging JANUS e la relativa chiave pubblicabile.");
   }
-  return { plugins: [react(), tailwindcss()] };
+  const proxy = env.VITE_AUTH_MODE === "local" ? {
+    "/api-janus": {
+      target: "http://127.0.0.1:55433",
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/api-janus/, ""),
+    },
+  } : undefined;
+  return {
+    plugins: [react(), tailwindcss()],
+    server: { proxy, fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.janus-local/**", "**/auth.json", "**/accessi.json"] } },
+    preview: { proxy },
+  };
 });
