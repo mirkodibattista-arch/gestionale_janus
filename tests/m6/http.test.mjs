@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { request as httpRequest } from "node:http";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { createCloudServer } from "../../backend/iscrizioni-m1/cloud-server.mjs";
@@ -84,4 +85,41 @@ test("Proxy Pages: vieta origini estranee e richieste oltre il limite", async ()
   });
   assert.equal((await onRequest({ request: req("https://example.test", "{}"), env })).status, 403);
   assert.equal((await onRequest({ request: req(origin, "a".repeat(10241)), env })).status, 413);
+});
+
+test("Render autonomo: serve le rotte SPA e conserva i controlli API", async () => {
+  const hostname = "janus-campus-staging-api.onrender.com";
+  const standaloneOrigin = "https://" + hostname;
+  const server = createCloudServer({
+    origin: standaloneOrigin, siteDirectory: "tests/m6/static", db: () => {}, identity: {},
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  const send = (path, options) => new Promise((resolve, reject) => {
+    const request = httpRequest(base + path, { ...options, headers: { Host: hostname, ...options?.headers } }, async response => {
+      try {
+        const parts = [];
+        for await (const chunk of response) parts.push(chunk);
+        resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(parts).toString("utf8") });
+      } catch (error) { reject(error); }
+    });
+    request.on("error", reject);
+    request.end(options?.body);
+  });
+  try {
+    const spa = await send("/campus/iscrizioni");
+    assert.equal(spa.status, 200);
+    assert.match(spa.headers["content-security-policy"], /frame-ancestors 'none'/);
+    assert.match(spa.body, /Campus staging/);
+    assert.equal((await send("/backend/iscrizioni-m1/server.mjs")).status, 404);
+    const post = origin => send("/api-janus/v1/campus-locale/profilo", {
+      method: "POST", body: "{}", headers: { Origin: origin, "Content-Type": "application/json" },
+    });
+    assert.equal((await post(standaloneOrigin)).status, 401);
+    assert.equal((await post("https://external.example.test")).status, 403);
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
 });

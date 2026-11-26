@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import postgres from "postgres";
+import { serveCampus } from "./cloud-static.mjs";
 import { campusAuth, supabaseIdentity } from "./cloud-auth.mjs";
 import { HttpError, m5Actions, readInput, respond, respondError, routeCommand, runCommand } from "./http.mjs";
 
@@ -16,29 +17,37 @@ export function openCloudSettings(env) {
   const origin = env.JANUS_CAMPUS_ORIGIN;
   const key = env.JANUS_CAMPUS_PUBLISHABLE_KEY;
   const proxyKey = env.JANUS_CAMPUS_PROXY_KEY;
+  const siteDirectory = env.JANUS_CAMPUS_STATIC_DIR;
+  const originPattern = siteDirectory
+    ? /^https:\/\/[a-z0-9-]+\.onrender\.com$/
+    : /^https:\/\/[a-z0-9-]+\.pages\.dev$/;
   const port = Number(env.PORT ?? 10000);
   const url = new URL(env.JANUS_CAMPUS_DATABASE_URL ?? "invalid:");
   const username = decodeURIComponent(url.username);
   const direct = url.hostname === `db.${project}.supabase.co` && username === "janus_m1_gateway";
   const pooled = url.hostname.endsWith(".pooler.supabase.com") && username === `janus_m1_gateway.${project}`;
   if (!/^[a-z0-9]{20}$/.test(project ?? "") || excluded.has(project) ||
-      !/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(origin ?? "") ||
-      !key?.startsWith("sb_publishable_") || !/^[A-Za-z0-9_-]{43,128}$/.test(proxyKey ?? "") ||
+      !originPattern.test(origin ?? "") ||
+      !key?.startsWith("sb_publishable_") || (!siteDirectory && !/^[A-Za-z0-9_-]{43,128}$/.test(proxyKey ?? "")) ||
       url.protocol !== "postgresql:" || url.pathname !== "/postgres" || url.search || url.hash ||
       !url.password || (url.port && url.port !== "5432") || !(direct || pooled) ||
       !Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Configurazione Campus staging incompleta o non isolata.");
   }
-  return { origin, key, project, proxyKey, port, url, ca: env.JANUS_CAMPUS_DATABASE_CA };
+  return { origin, key, project, proxyKey, port, url, siteDirectory, ca: env.JANUS_CAMPUS_DATABASE_CA };
 }
 
-export function createCloudServer({ origin, proxyKey, db, identity, onError = () => {} }) {
-  const expected = hash(proxyKey);
+export function createCloudServer({ origin, proxyKey, db, identity, siteDirectory, onError = () => {} }) {
+  const serve = siteDirectory ? serveCampus(siteDirectory) : null;
+  const expected = serve ? null : hash(proxyKey);
+  const hostname = new URL(origin).host;
   const profile = (sql, claims) => runCommand(sql, "campus-locale", "profilo", claims, {});
   const auth = campusAuth(identity, db, profile);
   const attempts = new Map();
   function limitAuthentication(request) {
-    const client = request.headers["x-janus-client"] ?? "";
+    const client = serve
+      ? request.headers["x-forwarded-for"]?.split(",").at(-1).trim() ?? ""
+      : request.headers["x-janus-client"] ?? "";
     const bucket = isIP(client) ? client : "unknown";
     const now = Date.now();
     if (!attempts.has(bucket) && attempts.size >= 4096) {
@@ -60,9 +69,20 @@ export function createCloudServer({ origin, proxyKey, db, identity, onError = ()
         if (!pronta) throw new HttpError(503, "servizio_indisponibile");
         return respond(response, 200, { dato: { pronto: true } });
       }
-      const provided = request.headers["x-janus-proxy"];
-      if (typeof provided !== "string" || !timingSafeEqual(hash(provided), expected) ||
-          request.headers.origin !== origin) throw new HttpError(403, "accesso_negato");
+      if (serve) {
+        if (request.headers.host !== hostname) throw new HttpError(403, "accesso_negato");
+        if (!request.url.startsWith("/api-janus/")) {
+          if (await serve(request, response)) return;
+          throw new HttpError(404, "rotta_non_disponibile");
+        }
+        request.url = request.url.slice("/api-janus".length);
+      } else {
+        const provided = request.headers["x-janus-proxy"];
+        if (typeof provided !== "string" || !timingSafeEqual(hash(provided), expected)) {
+          throw new HttpError(403, "accesso_negato");
+        }
+      }
+      if (request.headers.origin !== origin) throw new HttpError(403, "accesso_negato");
       const { namespace, action } = routeCommand(request, flags);
       let dato;
       if (namespace === "campus-locale" && action === "accedi") {

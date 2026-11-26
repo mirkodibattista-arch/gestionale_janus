@@ -31,3 +31,18 @@ Lo schema cloud deriva dai sorgenti SQL M0–M5. Il generatore controlla le sezi
 Prima di qualsiasi migrazione incrementale preparare un backup verificato e mantenere la compatibilità tra versione nuova e precedente. Registrare SHA, deploy Render, deploy Pages e versione schema. In caso di regressione applicativa, ripromuovere la coppia di deployment precedentemente collaudata. In caso di corruzione o incompatibilità dei dati, sospendere le scritture e provare il ripristino del backup su un ambiente isolato prima di cambiare destinazione. Conservare il tag e gli identificativi del rilascio per poter ripetere il collaudo.
 
 Con Render Free l’API può richiedere un avvio a freddo. Supabase Free può sospendere il progetto dopo un periodo di bassa attività. Entrambi i servizi sono indipendenti dal PC. L’eventuale promozione a piani superiori usa gli stessi componenti e lo stesso schema.
+
+## Verifiche M6.1
+
+| Prova | Esito |
+|---|---|
+| Build Campus, regressioni frontend e adapter M5 | Superate |
+| PostgreSQL nativo 17.11 | M0 66, M1 22, M2 18, M3 12 e M4 18 verifiche superate |
+| API M5 e browser Chromium | API superata, 4 prove browser superate, inclusa persistenza dopo riavvio di gateway e database |
+| HTTP M6, proxy e schema con ruolo di migrazione senza superuser | Verifiche locali con identità simulate superate |
+| Supabase gestito 17.12 | Migrazione e due fixture applicate. RLS su 52/52 tabelle negli schemi JANUS. Lettura anonima dell’anagrafica negata via Data API. JWKS ES256 verificato. |
+| Release pubblica | Dipende dagli accessi provider, dal provisioning degli account e dal collaudo online |
+
+## Opzione gratuita con un solo servizio Render
+
+Se l’accesso a Pages blocca la prima consegna, il Dockerfile `deploy/campus-staging/standalone.Dockerfile` serve lo stesso frontend e la stessa API su un solo Render Web Service Free. Impostare la root del servizio sulla radice del repository, il Dockerfile indicato e `JANUS_CAMPUS_ORIGIN` sull’URL HTTPS effettivo assegnato da Render. Il container imposta `JANUS_CAMPUS_STATIC_DIR` e non richiede il segreto proxy in questa modalità. L’URL Render è quello da condividere dopo il collaudo. Il workflow a tag pubblica la configurazione con Pages e va usato quando le relative risorse esistono.
