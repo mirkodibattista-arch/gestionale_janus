@@ -1,6 +1,7 @@
 import { OrientationPage } from "./pages/OrientationPage";
 import { useOrientationForm } from "./modules/orientation/hooks/useOrientationForm";
 import { lazy, Suspense, useEffect } from "react";
+import { demoOnline } from "./modules/demo-online/storage";
 import { persistentMode } from "./modules/campus-local/api";
 import { StudentPortalPage } from "./modules/student-portal/StudentPortalPage";
 import { portalForRole, portalPath, sessionPath } from "./routing/portals";
@@ -32,9 +33,11 @@ function AppRoutes() {
     return (
       <OrientationPage
         onDashboard={() => navigate("/login")}
-        controller={persistentMode ? { ...orientationForm, submit: async event => {
+        controller={(persistentMode || demoOnline) ? { ...orientationForm, submit: async event => {
           event.preventDefault();
-          orientationForm.setError("Invio pubblico sospeso nel collaudo isolato. Usa la coda sintetica in dashboard.");
+          orientationForm.setError(demoOnline
+            ? "Invio disattivato nella demo. Puoi convertire una richiesta sintetica dal modulo Iscrizioni."
+            : "Invio pubblico sospeso nel collaudo isolato. Usa la coda sintetica in dashboard.");
         }} : orientationForm}
         formOnly={route.page === "orientation"}
       />
@@ -42,7 +45,7 @@ function AppRoutes() {
   if (route.page === "not-found") return <AccessDeniedPage notFound />;
   if (loading) return <main className="auth-page"><p role="status">Verifica sessione…</p></main>;
   if (route.page === "login")
-    return session ? (
+    return session && !demoOnline ? (
       <PortalRedirect to={sessionPath(session)} />
     ) : (
       <LoginPage notice={notice} />
@@ -51,14 +54,14 @@ function AppRoutes() {
     return (
       <LoginPage notice={notice || "Accedi per aprire il campus."} />
     );
-  if (session.mode === "local" || session.mode === "campus-staging") {
+  if (import.meta.env.VITE_AUTH_MODE !== "demo-online" && (session.mode === "local" || session.mode === "campus-staging")) {
     if (route.portal === "studente") return <AccessDeniedPage />;
     if (route.applicationId?.startsWith("demo-")) return <AccessDeniedPage notFound />;
     return <Suspense fallback={<p role="status">Caricamento campus…</p>}>
       <LocalCampus key={session.user.id} session={session} module={route.moduleId} applicationId={route.applicationId}/>
     </Suspense>;
   }
-  if (session.mode === "supabase") {
+  if (import.meta.env.VITE_AUTH_MODE !== "demo-online" && session.mode === "supabase") {
     if (route.portal === "studente" || !canReadOrientation(session.role) || !token) {
       return <AccessDeniedPage />;
     }
@@ -71,7 +74,7 @@ function AppRoutes() {
   }
   if (route.moduleId === "richieste-orientamento") return <AccessDeniedPage />;
   if (!isModuleId(route.moduleId)) return <AccessDeniedPage notFound />;
-  if (!canAccessModule(session.role, route.moduleId))
+  if (!canAccessModule(session.role, route.moduleId, demoOnline))
     return <AccessDeniedPage />;
   if (route.portal && route.portal !== portalForRole(session.role))
     return <AccessDeniedPage />;

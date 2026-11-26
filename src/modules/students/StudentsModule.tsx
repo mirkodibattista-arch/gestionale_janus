@@ -72,7 +72,7 @@ export function StudentsModule({
     if (mutate({ type: "student", student: s })) {
       setAdding(false);
       setSelected(s.id);
-      setMessage("Studente demo aggiunto alla sessione.");
+      setMessage(session.mode === "demo-online" ? "Studente demo salvato in questo browser." : "Studente demo aggiunto alla sessione.");
       return true;
     }
     return false;

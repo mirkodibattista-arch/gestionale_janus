@@ -6,7 +6,7 @@ import { useAuth } from "../modules/auth/AuthProvider";
 import type { AuthSession } from "../modules/auth/types";
 import { campusModules, type CampusModuleId } from "../modules/registry";
 import { portalPath } from "../routing/portals";
-import { moduleLabel, navigate, roleModules } from "../routing/routes";
+import { moduleLabel, modulesForRole, navigate } from "../routing/routes";
 
 type DashboardLayoutProps = {
   children: ReactNode;
@@ -24,8 +24,9 @@ export function DashboardLayout({
   const { signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
-  const links = localLinks ?? roleModules[session.role];
   const local = session.mode === "local" || session.mode === "campus-staging";
+  const onlineDemo = session.mode === "demo-online";
+  const links = localLinks ?? modulesForRole(session.role, onlineDemo);
   const [logoutError,setLogoutError] = useState("");
   const logout = async () => {
     try {
@@ -60,7 +61,7 @@ export function DashboardLayout({
           <Brand />
         </a>
         <div className="demo-pill">
-          <span /> {local ? "BACKEND LOCALE" : "DEMO LOCALE"}
+          <span /> {onlineDemo ? "DEMO ONLINE" : local ? "BACKEND LOCALE" : "DEMO LOCALE"}
         </div>
         <div className="dash-nav-label">PORTALE AZIENDALE</div>
         <nav
@@ -112,9 +113,9 @@ export function DashboardLayout({
           >
             <Bell size={18} />
           </button>}
-          <button className="campus-logout" aria-label="Esci" onClick={logout}>
+          <button className="campus-logout" aria-label={onlineDemo ? "Cambia ruolo" : "Esci"} onClick={logout}>
             <LogOut size={16} />
-            <span>Esci</span>
+            <span>{onlineDemo ? "Cambia ruolo" : "Esci"}</span>
           </button>
         </header>
         {logoutError && <div role="alert" className="campus-notice">{logoutError}</div>}

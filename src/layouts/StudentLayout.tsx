@@ -43,7 +43,7 @@ export function StudentLayout({
         <a href={portalPath("Studente")} aria-label="La mia area JANUS">
           <Brand />
         </a>
-        <span className="student-portal-label">PORTALE STUDENTE</span>
+        <span className="student-portal-label">{session.mode === "demo-online" ? "DEMO · PORTALE STUDENTE" : "PORTALE STUDENTE"}</span>
         <div className="top-spacer" />
         <button
           className="icon-button"
@@ -64,7 +64,7 @@ export function StudentLayout({
           }}
         >
           <LogOut size={16} />
-          <span>Esci</span>
+          <span>{session.mode === "demo-online" ? "Cambia ruolo" : "Esci"}</span>
         </button>
         <button
           className="mobile-menu"

@@ -48,7 +48,7 @@ export function CampusPage({
           </p>
         </div>
         <span className="cp-live">
-          <i /> DEMO LOCALE
+          <i /> {session.mode === "demo-online" ? "DEMO ONLINE" : "DEMO LOCALE"}
         </span>
       </div>
       {moduleId === "dashboard" ? (

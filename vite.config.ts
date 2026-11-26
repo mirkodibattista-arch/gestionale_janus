@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -18,6 +19,11 @@ export default defineConfig(({ mode }) => {
   } : undefined;
   return {
     plugins: [react(), tailwindcss()],
+    resolve: env.VITE_AUTH_MODE === "demo-online" ? {
+      alias: {
+        "../../../lib/supabase": fileURLToPath(new URL("./src/modules/demo-online/orientationClient.ts", import.meta.url)),
+      },
+    } : undefined,
     server: { proxy, fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.janus-local/**", "**/auth.json", "**/accessi.json"] } },
     preview: { proxy },
   };

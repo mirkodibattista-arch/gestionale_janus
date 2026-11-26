@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useAuth } from "../auth/AuthProvider";
 import type { AuthSession } from "../auth/types";
 import type { CampusModuleId } from "../registry";
 import { learningForStudent } from "./learning";
@@ -11,7 +12,7 @@ import {
 } from "./permissions";
 import { Panel, Badge, Progress, money, dateLabel } from "./ui";
 import { roles } from "../../types/roles";
-import { roleModules } from "../../routing/routes";
+import { modulesForRole } from "../../routing/routes";
 export function OperationsModule({
   session,
   moduleId,
@@ -20,6 +21,7 @@ export function OperationsModule({
   moduleId: CampusModuleId;
 }) {
   const { data, mutate } = useCampus();
+  const { resetDemo } = useAuth();
   const students = visibleStudents(data, session);
   const [message, setMessage] = useState("");
   const notify = (ok: boolean, text: string) =>
@@ -28,18 +30,21 @@ export function OperationsModule({
     return (
       <Panel
         title="Ambiente dimostrativo"
-        subtitle="Dati conservati in memoria fino al ricaricamento della pagina."
+        subtitle={resetDemo ? "Le modifiche salvate restano in questo browser." : "Dati conservati in memoria fino al ricaricamento della pagina."}
       >
         <p>
-          Le prove non inviano dati a servizi esterni. L’integrazione Supabase
-          verrà introdotta dopo la verifica dello schema.
+          Le prove non inviano dati a servizi esterni.
         </p>
         <p>Le preferenze del tema rimangono solo in questo browser.</p>
         <button
           className="cp-button"
-          onClick={() =>
-            notify(mutate({ type: "reset" }), "Dati dimostrativi ripristinati.")
-          }
+          onClick={() => {
+            if (!resetDemo) {
+              notify(mutate({ type: "reset" }), "Dati dimostrativi ripristinati.");
+            } else if (window.confirm("Azzerare le modifiche della demo e ripristinare i dati iniziali?")) {
+              void resetDemo().catch(() => setMessage("Ripristino non riuscito. Verifica l’archiviazione del browser."));
+            }
+          }}
         >
           Ripristina dati demo
         </button>
@@ -66,7 +71,7 @@ export function OperationsModule({
                 <tr key={r}>
                   <td>{r}</td>
                   <td style={{ whiteSpace: "normal" }}>
-                    {roleModules[r].join(", ")}
+                    {modulesForRole(r, session.mode === "demo-online").join(", ")}
                   </td>
                   <td>
                     {r === "Audit" || r === "Studente" || r === "Supervisore"

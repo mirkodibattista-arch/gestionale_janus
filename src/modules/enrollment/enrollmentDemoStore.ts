@@ -1,9 +1,10 @@
+import { demoEnrollmentKey, demoOnline } from "../demo-online/storage";
 import { createApplication, statusLabels, type Application } from "./enrollmentModel";
 import { orientationRequests, seededApplications } from "./enrollmentFixtures";
 
 const legacyKey = "janus.enrollment.demo.v1:demo-03";
 const migrationKey = legacyKey + ":migration";
-export const enrollmentStorageKey = "janus.enrollment.demo.v2:demo-03";
+export const enrollmentStorageKey = demoOnline ? demoEnrollmentKey : "janus.enrollment.demo.v2:demo-03";
 
 type SavedDemo = { applications: Application[]; restoreLegacy: boolean };
 type Snapshot = { applications: Application[]; warning?: string };
@@ -29,6 +30,7 @@ function readSaved(): SavedDemo | undefined {
 }
 
 function readLegacy() {
+  if (demoOnline) return undefined;
   const raw = sessionStorage.getItem(legacyKey);
   return raw === null ? undefined : parseApplications(JSON.parse(raw));
 }
@@ -38,7 +40,7 @@ export function readEnrollment(): Snapshot {
     const saved = readSaved();
     return {
       applications: saved?.applications ?? readLegacy() ?? seededApplications(),
-      warning: saved?.restoreLegacy !== false && sessionStorage.getItem(migrationKey) === "conflict" ? conflictWarning : undefined,
+      warning: !demoOnline && saved?.restoreLegacy !== false && sessionStorage.getItem(migrationKey) === "conflict" ? conflictWarning : undefined,
     };
   } catch {
     let applications = seededApplications();
@@ -70,7 +72,7 @@ function mergeLegacy(current: Application[], legacy: Application[]) {
 export function updateEnrollment(change?: (current: Application[]) => Application[], reset = false): Promise<Snapshot> {
   const update = () => {
     const saved = readSaved();
-    const migration = sessionStorage.getItem(migrationKey);
+    const migration = demoOnline ? null : sessionStorage.getItem(migrationKey);
     let applications = saved?.applications ?? seededApplications();
     let conflict = saved?.restoreLegacy !== false && migration === "conflict";
     let imported = false;
@@ -84,9 +86,9 @@ export function updateEnrollment(change?: (current: Application[]) => Applicatio
     const updated = change?.(applications) ?? applications;
     const next = reset ? seededApplications() : updated;
     if (reset || imported || next !== applications) {
-      localStorage.setItem(enrollmentStorageKey, JSON.stringify({ applications: next, restoreLegacy: !reset && (saved?.restoreLegacy ?? true) }));
+      localStorage.setItem(enrollmentStorageKey, JSON.stringify({ applications: next, restoreLegacy: !demoOnline && !reset && (saved?.restoreLegacy ?? true) }));
     }
-    if (legacy || reset) {
+    if (!demoOnline && (legacy || reset)) {
       try {
         sessionStorage.setItem(migrationKey, conflict && !reset ? "conflict" : "done");
       } catch {

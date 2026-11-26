@@ -125,22 +125,39 @@ export type Command =
   | { type: "identity"; confirmed: boolean }
   | { type: "evidence"; field: "contract" | "deferral" | "prerequisite"; value: EvidenceStatus }
   | { type: "activate" };
-export type EnrollmentDemoRole = "Admin" | "Segreteria";
-export const canReadEnrollmentDemo = (role: string): role is EnrollmentDemoRole =>
-  role === "Admin" || role === "Segreteria";
+export type EnrollmentDemoRole = "Admin" | "Segreteria" | "Supervisore" | "Didattica" | "Amministrazione";
+export const canReadEnrollmentDemo = (role: string, online = false): role is EnrollmentDemoRole =>
+  role === "Admin" || role === "Segreteria" ||
+  (online && ["Supervisore", "Didattica", "Amministrazione"].includes(role));
 
 export function enrollmentDemoPermissions(role: EnrollmentDemoRole) {
   const office = role === "Segreteria";
   return { edit: office, decide: role === "Admin", activate: office };
 }
 
-export function transitionEnrollmentDemo(role: EnrollmentDemoRole, application: Application, command: Command, options = demoValidation): Result {
+export function enrollmentWorkflowPermissions(role: EnrollmentDemoRole, online = false) {
   const permissions = enrollmentDemoPermissions(role);
-  const isDecision = command.type === "approve" || command.type === "reject";
-  const isActivation = command.type === "activate" || command.type === "economy" ||
-    command.type === "identity" || command.type === "evidence";
-  const permitted = isDecision ? permissions.decide
-    : isActivation ? permissions.activate : permissions.edit;
+  return {
+    ...permissions,
+    education: online ? role === "Didattica" : permissions.edit,
+    finance: online ? role === "Amministrazione" : permissions.edit,
+  };
+}
+
+export function transitionEnrollmentDemo(role: EnrollmentDemoRole, application: Application, command: Command, options = demoValidation, online = false): Result {
+  const permissions = enrollmentWorkflowPermissions(role, online);
+  const permitted = (() => {
+    switch (command.type) {
+      case "approve":
+      case "reject": return permissions.decide;
+      case "activate":
+      case "identity": return permissions.activate;
+      case "economy": return permissions.finance;
+      case "evidence": return command.field === "prerequisite" ? permissions.education : permissions.finance;
+      case "check": return command.check === "education" ? permissions.education : permissions.edit;
+      default: return permissions.edit;
+    }
+  })();
   if (!permitted) return { error: "Azione non consentita per questo ruolo demo." };
 
   return transition(application, command, options);

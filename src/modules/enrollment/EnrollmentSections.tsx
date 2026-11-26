@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { CheckCircle2, Circle, FileText } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { careers, offers, people, reasons, references } from "./enrollmentFixtures";
-import { activationLabel, type enrollmentDemoPermissions, type Application, type Check, type Command, type Draft, type EvidenceStatus, type Section } from "./enrollmentModel";
+import { activationLabel, type enrollmentWorkflowPermissions, type Application, type Check, type Command, type Draft, type EvidenceStatus, type Section } from "./enrollmentModel";
 
 import type { Phase as ValidationPhase, RuleStatus, ValidationOptions } from "./enrollmentValidation";
 
@@ -67,7 +67,7 @@ export function EnrollmentSections({ section, application, draft, editable, setD
   openSection: (section: Section) => void;
   checks: Record<ValidationPhase, Check[]>;
   validation: ValidationOptions;
-  permissions: ReturnType<typeof enrollmentDemoPermissions>;
+  permissions: ReturnType<typeof enrollmentWorkflowPermissions>;
 }) {
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState(false);
@@ -79,7 +79,7 @@ export function EnrollmentSections({ section, application, draft, editable, setD
   const activeRule = (id: string) => checks.activation.some(check => check.id === id && check.applicability === "si");
   const evidence = (field: "contract" | "deferral" | "prerequisite", label: string) =>
     <Choice label={label} options={evidenceOptions} value={application.activation[field] ?? "pending"}
-      disabled={!permissions.activate || !isActivatable} onChange={value => {
+      disabled={!(field === "prerequisite" ? permissions.education : permissions.finance) || !isActivatable} onChange={value => {
         if (Object.hasOwn(evidenceOptions, value)) run({ type: "evidence", field, value: value as EvidenceStatus });
       }} />;
   const updated = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value });
@@ -177,12 +177,12 @@ export function EnrollmentSections({ section, application, draft, editable, setD
     case "Verifica e approvazione":
       return <Phase phase="approval" title="Checklist di approvazione">
         {permissions.edit && application.status === "presentata" && <Button type="button" onClick={() => run({ type: "review" })}>Avvia la verifica</Button>}
-        <fieldset className="en-options" disabled={!permissions.edit || !reviewing}>
+        <fieldset className="en-options" disabled={!reviewing}>
           <legend>Controlli della revisione</legend>
-          <label><input type="checkbox" checked={application.review.office} onChange={(event) => run({ type: "check", check: "office", passed: event.target.checked })} />Verifica di Segreteria</label>
-          <label><input type="checkbox" checked={application.review.education} onChange={(event) => run({ type: "check", check: "education", passed: event.target.checked })} />Valutazione Didattica</label>
-          <label><input type="checkbox" checked={application.review.document} onChange={(event) => run({ type: "check", check: "document", passed: event.target.checked })} />Verifica facsimile di identità</label>
-          {checks.approval.some(check => check.id === "APP-05" && check.applicability === "si") && <label><input type="checkbox" checked={application.review.representative} onChange={(event) => run({ type: "check", check: "representative", passed: event.target.checked })} />Verifica rappresentanza</label>}
+          <label><input type="checkbox" disabled={!permissions.edit} checked={application.review.office} onChange={(event) => run({ type: "check", check: "office", passed: event.target.checked })} />Verifica di Segreteria</label>
+          <label><input type="checkbox" disabled={!permissions.education} checked={application.review.education} onChange={(event) => run({ type: "check", check: "education", passed: event.target.checked })} />Valutazione Didattica</label>
+          <label><input type="checkbox" disabled={!permissions.edit} checked={application.review.document} onChange={(event) => run({ type: "check", check: "document", passed: event.target.checked })} />Verifica facsimile di identità</label>
+          {checks.approval.some(check => check.id === "APP-05" && check.applicability === "si") && <label><input type="checkbox" disabled={!permissions.edit} checked={application.review.representative} onChange={(event) => run({ type: "check", check: "representative", passed: event.target.checked })} />Verifica rappresentanza</label>}
         </fieldset>
         <Checklist checks={checks.approval} openSection={openSection} />
         {(canIntegrate || canDecide) && <>
@@ -204,7 +204,7 @@ export function EnrollmentSections({ section, application, draft, editable, setD
         <p className="en-description">{activationLabel(application, validation)}{application.activation.reference ? " · " + application.activation.reference : ""}</p>
         {activeRule("ATT-04") && <p className="en-description">Verifica economica simulata con dati sintetici.</p>}
         {activeRule("ATT-04") && <Choice label="Condizione economica" options={economyOptions} value={application.activation.economy}
-          disabled={!permissions.activate || !isActivatable}
+          disabled={!permissions.finance || !isActivatable}
           onChange={(value) => {
             if (Object.hasOwn(economyOptions, value)) run({ type: "economy", condition: value as Application["activation"]["economy"] });
           }} />}

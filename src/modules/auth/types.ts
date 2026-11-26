@@ -8,7 +8,7 @@ export type AuthSession = {
     tutorId?: string;
     auditStudentIds?: readonly string[];
   };
-  mode: "demo" | "supabase" | "local" | "campus-staging";
+  mode: "demo" | "demo-online" | "supabase" | "local" | "campus-staging";
   expiresAt: number;
 };
 

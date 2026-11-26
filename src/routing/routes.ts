@@ -124,11 +124,18 @@ export function parseRoute(input: string): AppRoute {
 export function isModuleId(value: string): value is CampusModuleId {
   return Object.hasOwn(campusModules, value);
 }
+export function modulesForRole(role: Role, onlineDemo = false): readonly CampusModuleId[] {
+  const modules = roleModules[role];
+  return onlineDemo && ["Supervisore", "Didattica", "Amministrazione"].includes(role)
+    ? [...modules.slice(0, 1), "iscrizioni", ...modules.slice(1)]
+    : modules;
+}
 export function canAccessModule(
   role: Role,
   moduleId: string,
+  onlineDemo = false,
 ): moduleId is CampusModuleId {
-  return isModuleId(moduleId) && roleModules[role].includes(moduleId);
+  return isModuleId(moduleId) && modulesForRole(role, onlineDemo).includes(moduleId);
 }
 export function moduleLabel(role: Role, id: CampusModuleId) {
   return role === "Tutor" && id === "studenti"

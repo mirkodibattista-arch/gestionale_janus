@@ -14,10 +14,12 @@ import { useAuth } from "../modules/auth/AuthProvider";
 import { demoAccounts } from "../modules/auth/demoAccounts";
 import { navigate } from "../routing/routes";
 import { cloudMode, localMode, type MfaChallenge } from "../modules/campus-local/api";
+import { RolePicker } from "../modules/demo-online/RolePicker";
 import { sessionPath } from "../routing/portals";
 
 export function LoginPage({ notice }: { notice?: string }) {
   const { signIn, verifyMfa, demoEnabled, realEnabled } = useAuth();
+  const demoOnline = import.meta.env.VITE_AUTH_MODE === "demo-online";
   const enabled = demoEnabled || realEnabled;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,9 +78,8 @@ export function LoginPage({ notice }: { notice?: string }) {
               <span>Un solo accesso.</span>
             </h1>
             <p>
-              Il gestionale JANUS per il personale e gli studenti. Un’unica
-              applicazione, due portali dedicati: il tuo account apre
-              automaticamente lo spazio giusto.
+              {demoOnline ? "Esplora i portali JANUS e prova i flussi scolastici con dati di esempio."
+                : "Il gestionale JANUS per il personale e gli studenti. Un’unica applicazione, due portali dedicati: il tuo account apre automaticamente lo spazio giusto."}
             </p>
             <div className="auth-feature">
               <GraduationCap size={23} />
@@ -90,22 +91,22 @@ export function LoginPage({ notice }: { notice?: string }) {
             <div className="auth-feature">
               <ShieldCheck size={23} />
               <div>
-                <b>La tua dashboard, automaticamente</b>
-                <span>Il ruolo è associato al tuo account.</span>
+                <b>{demoOnline ? "Una vista per ogni ruolo" : "La tua dashboard, automaticamente"}</b>
+                <span>{demoOnline ? "Puoi cambiare ruolo durante la prova." : "Il ruolo è associato al tuo account."}</span>
               </div>
             </div>
             <div className="auth-demo-note">
-              <span className="demo-light" /> {localMode ? "Backend locale · Solo identità sintetiche" : realEnabled ? "Accesso aziendale · Ambiente di collaudo" : "Ambiente demo locale · Solo identità fittizie"}
+              <span className="demo-light" /> {demoOnline ? "DEMO · Solo dati sintetici" : localMode ? "Backend locale · Solo identità sintetiche" : realEnabled ? "Accesso aziendale · Ambiente di collaudo" : "Ambiente demo locale · Solo identità fittizie"}
             </div>
           </section>
           <section className="auth-card" aria-labelledby="login-title">
             <div className="auth-lock">
               <LockKeyhole size={25} />
             </div>
-            <div className="auth-eyebrow">BENVENUTO NEL CAMPUS</div>
-            <h2 id="login-title">Accedi a JANUS</h2>
+            <div className="auth-eyebrow">{demoOnline ? "DEMO · JANUS DIGITAL CAMPUS" : "BENVENUTO NEL CAMPUS"}</div>
+            <h2 id="login-title">{demoOnline ? "Scegli un ruolo" : "Accedi a JANUS"}</h2>
             <p>
-              {cloudMode ? "Accedi con il tuo account di collaudo JANUS." : localMode ? "Accedi con il tuo account sintetico generato per il collaudo locale." : realEnabled
+              {demoOnline ? "Entra nella demo interattiva senza credenziali." : cloudMode ? "Accedi con il tuo account di collaudo JANUS." : localMode ? "Accedi con il tuo account sintetico generato per il collaudo locale." : realEnabled
                 ? "Accedi con il tuo account JANUS per consultare le richieste di orientamento."
                 : "Usa il tuo account demo. Riconosciamo automaticamente il ruolo e il tuo portale."}
             </p>
@@ -114,6 +115,7 @@ export function LoginPage({ notice }: { notice?: string }) {
                 {notice}
               </p>
             )}
+            {demoOnline ? <RolePicker /> : <>
             {!enabled && (
               <div className="auth-error" role="alert">
                 La modalità demo è disattivata. L’autenticazione reale deve
@@ -233,6 +235,7 @@ export function LoginPage({ notice }: { notice?: string }) {
                 </ul>
               </details>
             )}
+            </>}
           </section>
         </div>
         <footer className="auth-footer">

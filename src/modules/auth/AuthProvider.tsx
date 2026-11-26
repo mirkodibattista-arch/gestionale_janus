@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { createDemoAuthService, DEMO_SESSION_KEY } from "./demoAuthService";
+import { demoRoleSession, type DemoRole } from "../demo-online/roles";
+import { demoRoleKey, resetDemoOnline } from "../demo-online/storage";
 import type { AuthSession } from "./types";
 import { realClient } from "./realAuth";
 import { useRealAuth } from "./useRealAuth";
@@ -25,6 +27,8 @@ type AuthContextValue = {
   loading: boolean;
   notice: string;
   signIn: (email: string, password: string) => Promise<AuthSession | MfaChallenge>;
+  enterDemo?: (role: DemoRole) => AuthSession;
+  resetDemo?: () => Promise<void>;
   verifyMfa?: (factorId: string, code: string) => Promise<AuthSession>;
   signOut: () => void | Promise<void>;
 };
@@ -69,6 +73,34 @@ function DemoAuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+function OnlineDemoAuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<AuthSession | null>(() => {
+    try { return demoRoleSession(sessionStorage.getItem(demoRoleKey)); }
+    catch { return null; }
+  });
+  const enterDemo = (role: DemoRole) => {
+    const next = demoRoleSession(role);
+    if (!next) throw new Error("Ruolo demo non disponibile.");
+    try { sessionStorage.setItem(demoRoleKey, role); } catch { /* The role still works for this page. */ }
+    setSession(next);
+    return next;
+  };
+  const signOut = () => {
+    try { sessionStorage.removeItem(demoRoleKey); } catch { /* The in-memory selection is cleared below. */ }
+    setSession(null);
+  };
+  const resetDemo = async () => {
+    await resetDemoOnline();
+    setSession(null);
+    window.location.replace("/login");
+  };
+  return <AuthContext.Provider value={{
+    session, enterDemo, resetDemo, signOut, demoEnabled: false, realEnabled: false,
+    token: null, loading: false, notice: "",
+    signIn: async () => { throw new Error("Seleziona un ruolo per aprire la demo."); },
+  }}>{children}</AuthContext.Provider>;
 }
 
 function RealAuthProvider({ children, client }: {
@@ -126,6 +158,7 @@ function LocalAuthProvider({children}:{children:ReactNode}) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  if (import.meta.env.VITE_AUTH_MODE === "demo-online") return <OnlineDemoAuthProvider>{children}</OnlineDemoAuthProvider>;
   if (import.meta.env.VITE_AUTH_MODE === "campus-staging" || persistentMode) return <LocalAuthProvider>{children}</LocalAuthProvider>;
   return realClient
     ? <RealAuthProvider client={realClient}>{children}</RealAuthProvider>

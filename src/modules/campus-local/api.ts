@@ -104,6 +104,7 @@ export const persistentMode = localMode || cloudMode;
 
 export const persistentAdapter = {
   async call<D extends Domain, A extends keyof Contracts[D] & string>(domain: D, action: A, input: Input<Contracts[D][A]>) {
+    if (import.meta.env?.VITE_AUTH_MODE === "demo-online") throw new LocalApiError(403, "accesso_negato");
     let response: Response;
     try {
       response = await fetch(`/api-janus/v1/${domain}/${action}`, {

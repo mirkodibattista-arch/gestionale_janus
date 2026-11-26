@@ -20,3 +20,5 @@ playwright-report/
 test-results/
 
 .janus-local/
+
+/dist-demo-online/

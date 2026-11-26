@@ -493,3 +493,33 @@
   outline: 2px solid #527fe0;
   outline-offset: 3px;
 }
+
+.auth-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 18px 0 12px;
+}
+.auth-role {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 47px;
+  padding: 8px 10px;
+  border: 1px solid #cce0fa;
+  border-radius: 10px;
+  background: #f4f8ff;
+  color: #173d73;
+  font-size: 12px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.auth-role:hover, .auth-role:focus-visible {
+  background: #e7f0ff;
+  border-color: #255fca;
+}
+.auth-role svg { flex: none; }
+.auth-role small { display: block; color: #395681; font-weight: 500; }
+.auth-reset { display: inline-flex; align-items: center; gap: 6px; }

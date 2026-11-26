@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { demoCampusRepository } from "../../services/campusRepository";
+import { demoOnline, isSyntheticEmail, isSyntheticPhone } from "../demo-online/storage";
+import { demoCampusKey, demoCampusRepository, readOnlineCampus, writeOnlineCampus } from "../../services/campusRepository";
 import {
   canAssign,
   canDocuments,
@@ -13,6 +14,7 @@ import type { Activity, CampusData, Operator, Student, StudentDetails } from "./
 function validStudentDetails(s: StudentDetails, data: CampusData, id?: string) {
   return s.name.trim().length >= 3 && s.name.length <= 80 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email) && s.email.length <= 160 &&
+    (!demoOnline || (isSyntheticEmail(s.email) && isSyntheticPhone(s.phone))) &&
     !data.students.some(other => other.id !== id && other.email.toLowerCase() === s.email.toLowerCase()) &&
     s.phone.trim().length > 0 && s.phone.length <= 30 &&
     s.city.trim().length > 0 && s.city.length <= 80 &&
@@ -36,7 +38,19 @@ type Context = { data: CampusData; mutate: (action: Action) => boolean };
 const CampusContext = createContext<Context | null>(null);
 export function CampusProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const [data, setData] = useState(demoCampusRepository.load);
+  const [data, setData] = useState(() => {
+    try { return demoOnline ? readOnlineCampus() : demoCampusRepository.load(); }
+    catch { return demoCampusRepository.load(); }
+  });
+  useEffect(() => {
+    if (!demoOnline) return;
+    const refresh = (event: StorageEvent) => {
+      if (event.key !== demoCampusKey && event.key !== null) return;
+      try { setData(readOnlineCampus()); } catch { /* Keep the last readable snapshot. */ }
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
   const mutate = (a: Action) => {
     if (
       !session ||
@@ -49,17 +63,21 @@ export function CampusProvider({ children }: { children: ReactNode }) {
       setData(demoCampusRepository.load());
       return true;
     }
+    let current = data;
+    if (demoOnline) {
+      try { current = readOnlineCampus(); } catch { return false; }
+    }
     if ((a.type === "student" || a.type === "update-student") &&
       (!canManageStudents(session.role) || !validStudentDetails(
         a.type === "student" ? a.student : a.details,
-        data, a.type === "student" ? undefined : a.id,
+        current, a.type === "student" ? undefined : a.id,
       ))) return false;
-    if (a.type === "student" && (data.students.some(s => s.id === a.student.id) ||
-      !data.tutors.some(t => t.id === a.student.tutorId))) return false;
-    if ("id" in a && !data.students.some(s => s.id === a.id)) return false;
+    if (a.type === "student" && (current.students.some(s => s.id === a.student.id) ||
+      !current.tutors.some(t => t.id === a.student.tutorId))) return false;
+    if ("id" in a && !current.students.some(s => s.id === a.id)) return false;
     if (
       a.type === "assign" &&
-      (!canAssign(session.role) || !data.tutors.some((t) => t.id === a.tutorId))
+      (!canAssign(session.role) || !current.tutors.some((t) => t.id === a.tutorId))
     )
       return false;
     if (a.type === "document" && !canDocuments(session.role)) return false;
@@ -72,15 +90,15 @@ export function CampusProvider({ children }: { children: ReactNode }) {
     if (
       a.type === "activity" &&
       (!canRecord(session.role) ||
-        !visibleStudents(data, session).some(
+        !visibleStudents(current, session).some(
           (s) => s.id === a.activity.studentId,
         ) ||
-        !data.tutors.some((t) => t.id === a.activity.tutorId) ||
+        !current.tutors.some((t) => t.id === a.activity.tutorId) ||
         a.activity.minutes < 0 ||
         a.activity.minutes > 480)
     )
       return false;
-    setData((d) => {
+    const apply = (d: CampusData): CampusData => {
       if (a.type === "activity")
         return { ...d, activities: [a.activity, ...d.activities] };
       if (a.type === "update-student")
@@ -110,7 +128,14 @@ export function CampusProvider({ children }: { children: ReactNode }) {
                       : { ...s, balance: 0 },
               ),
       };
-    });
+    };
+    if (demoOnline) {
+      const next = apply(current);
+      try { writeOnlineCampus(next); } catch { return false; }
+      setData(next);
+    } else {
+      setData(apply);
+    }
     return true;
   };
   return (

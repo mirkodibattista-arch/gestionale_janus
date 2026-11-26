@@ -1,3 +1,4 @@
+import { demoOnline } from "../demo-online/storage";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ClipboardList, GitMerge, Plus, Save } from "lucide-react";
 import { Button } from "../../components/ui/button";
@@ -6,7 +7,7 @@ import { navigate } from "../../routing/routes";
 import { EnrollmentSections } from "./EnrollmentSections";
 import { enrollmentStorageKey, newApplication, readEnrollment, updateEnrollment } from "./enrollmentDemoStore";
 import { offers, orientationRequests, people } from "./enrollmentFixtures";
-import { activationLabel, currentDraft, compilationIndicators, demoValidation, getChecklists, isEditable, sections, statusLabels, canReadEnrollmentDemo, enrollmentDemoPermissions, transitionEnrollmentDemo, type EnrollmentDemoRole, type Application, type Command, type Draft, type Section } from "./enrollmentModel";
+import { activationLabel, currentDraft, compilationIndicators, demoValidation, getChecklists, isEditable, sections, statusLabels, canReadEnrollmentDemo, enrollmentWorkflowPermissions, transitionEnrollmentDemo, type EnrollmentDemoRole, type Application, type Command, type Draft, type Section } from "./enrollmentModel";
 
 import { validationStamp, type ValidationOptions } from "./enrollmentValidation";
 
@@ -129,7 +130,7 @@ function ApplicationIndex({ applications, create, reset, canEdit }: {
           {missing.length > 1 && <small> · Altri requisiti da verificare: {missing.length - 1}</small>}</p>}
       </article>;
     })}</div>
-    {canEdit && <div className="en-reset"><Button type="button" variant="secondary" size="small" onClick={reset}>Ripristina i dati demo</Button></div>}
+    {canEdit && <div className="en-reset"><Button type="button" variant="secondary" size="small" onClick={reset}>{demoOnline ? "Ripristina le pratiche demo" : "Ripristina i dati demo"}</Button></div>}
   </>;
 }
 
@@ -140,7 +141,7 @@ function SectionProgress({ completed }: { completed: number }) {
 
 function ApplicationDetail({ application, draft, setDraft, save, run, feedback, validation, permissions }: {
   application: Application; draft: Draft; setDraft: (draft: Draft) => void;
-  save: () => void; run: (command: Command) => void; feedback?: Feedback; validation: ValidationOptions; permissions: ReturnType<typeof enrollmentDemoPermissions>;
+  save: () => void; run: (command: Command) => void; feedback?: Feedback; validation: ValidationOptions; permissions: ReturnType<typeof enrollmentWorkflowPermissions>;
 }) {
   const [section, setSection] = useState<Section>(sections[0]);
   const [expanded, setExpanded] = useState(false);
@@ -209,12 +210,12 @@ function ApplicationDetail({ application, draft, setDraft, save, run, feedback, 
 }
 
 export function EnrollmentModule({ role, applicationId }: { role: Role; applicationId?: string }) {
-  if (!canReadEnrollmentDemo(role)) return null;
+  if (!canReadEnrollmentDemo(role, demoOnline)) return null;
   return <EnrollmentDemo key={role} role={role} applicationId={applicationId} />;
 }
 
 function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; applicationId?: string }) {
-  const permissions = enrollmentDemoPermissions(role);
+  const permissions = enrollmentWorkflowPermissions(role, demoOnline);
   const [snapshot, setSnapshot] = useState(readEnrollment);
   const { applications } = snapshot;
   const mounted = useRef(false);
@@ -318,7 +319,7 @@ function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; app
   };
 
   return <div className="enrollment">
-    <p className="en-demo"><strong>Simulazione interna</strong><span>Pratiche e allegati sintetici. I salvataggi restano in questo browser per lo stesso indirizzo locale.</span>
+    <p className="en-demo"><strong>Simulazione interna</strong><span>Pratiche e allegati sintetici. I salvataggi restano in questo browser.</span>
       {permissions.decide && <span>Admin demo · Consultazione e decisioni.</span>}</p>
     {pendingWrites > 0 && <p className="en-unsaved" aria-live="polite">Salvataggio in corso…</p>}
     {snapshot.warning && <p className="en-storage-warning" role="status">{snapshot.warning}</p>}
@@ -347,7 +348,7 @@ function EnrollmentDemo({ role, applicationId }: { role: EnrollmentDemoRole; app
             void save(current => {
               const latest = current.find(item => item.id === application.id);
               if (!latest) throw new Error("La pratica non è più disponibile.");
-              const result = transitionEnrollmentDemo(role, latest, command, { ...validation, applications: current });
+              const result = transitionEnrollmentDemo(role, latest, command, { ...validation, applications: current }, demoOnline);
               const updated = result.application;
               if (!updated) throw new Error(result.error);
               return updated === latest ? current : current.map(item => item.id === latest.id ? updated : item);
