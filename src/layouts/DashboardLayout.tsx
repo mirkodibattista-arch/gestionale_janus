@@ -25,7 +25,7 @@ export function DashboardLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const links = localLinks ?? roleModules[session.role];
-  const local = session.mode === "local";
+  const local = session.mode === "local" || session.mode === "campus-staging";
   const [logoutError,setLogoutError] = useState("");
   const logout = async () => {
     try {

@@ -1,7 +1,7 @@
 import { OrientationPage } from "./pages/OrientationPage";
 import { useOrientationForm } from "./modules/orientation/hooks/useOrientationForm";
 import { lazy, Suspense, useEffect } from "react";
-import { localMode } from "./modules/campus-local/api";
+import { persistentMode } from "./modules/campus-local/api";
 import { StudentPortalPage } from "./modules/student-portal/StudentPortalPage";
 import { portalForRole, portalPath, sessionPath } from "./routing/portals";
 import { canReadOrientation, orientationPath } from "../supabase/functions/_shared/janusOrientation";
@@ -32,7 +32,7 @@ function AppRoutes() {
     return (
       <OrientationPage
         onDashboard={() => navigate("/login")}
-        controller={localMode ? { ...orientationForm, submit: async event => {
+        controller={persistentMode ? { ...orientationForm, submit: async event => {
           event.preventDefault();
           orientationForm.setError("Invio pubblico sospeso nel collaudo isolato. Usa la coda sintetica in dashboard.");
         }} : orientationForm}
@@ -51,10 +51,10 @@ function AppRoutes() {
     return (
       <LoginPage notice={notice || "Accedi per aprire il campus."} />
     );
-  if (session.mode === "local") {
+  if (session.mode === "local" || session.mode === "campus-staging") {
     if (route.portal === "studente") return <AccessDeniedPage />;
     if (route.applicationId?.startsWith("demo-")) return <AccessDeniedPage notFound />;
-    return <Suspense fallback={<p role="status">Caricamento campus locale…</p>}>
+    return <Suspense fallback={<p role="status">Caricamento campus…</p>}>
       <LocalCampus key={session.user.id} session={session} module={route.moduleId} applicationId={route.applicationId}/>
     </Suspense>;
   }
@@ -97,7 +97,7 @@ function AppRoutes() {
   );
 }
 export default function App() {
-  if (localMode) return <AuthProvider><AppRoutes /></AuthProvider>;
+  if (import.meta.env.VITE_AUTH_MODE === "campus-staging" || persistentMode) return <AuthProvider><AppRoutes /></AuthProvider>;
   return (
     <AuthProvider>
       <CampusProvider>

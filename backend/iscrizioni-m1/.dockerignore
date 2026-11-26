@@ -1,0 +1,7 @@
+*
+!package.json
+!package-lock.json
+!cloud.Dockerfile
+!cloud-server.mjs
+!cloud-auth.mjs
+!http.mjs

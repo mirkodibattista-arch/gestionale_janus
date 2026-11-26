@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: janus-campus-staging-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: feat/janus-m6-cloud-staging
+    rootDir: backend/iscrizioni-m1
+    dockerfilePath: ./cloud.Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    envVars:
+      - key: JANUS_CAMPUS_PROJECT_REF
+        sync: false
+      - key: JANUS_CAMPUS_ORIGIN
+        sync: false
+      - key: JANUS_CAMPUS_DATABASE_URL
+        sync: false
+      - key: JANUS_CAMPUS_PUBLISHABLE_KEY
+        sync: false
+      - key: JANUS_CAMPUS_PROXY_KEY
+        sync: false

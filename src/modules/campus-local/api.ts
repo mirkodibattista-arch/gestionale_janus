@@ -1,4 +1,5 @@
 export type LocalRole = "Admin" | "Segreteria" | "Didattica" | "Amministrazione";
+export type MfaChallenge = { mfa: true; factorId: string; setupKey?: string };
 export type LocalProfile = { id: string; email: string; ruolo: LocalRole; scade: number };
 export type Draft = Partial<Record<"nome" | "cognome" | "data_nascita" | "email" | "telefono" | "comune_residenza" |
   "provincia_residenza" | "indirizzo_interesse" | "modalita_interesse", string>>;
@@ -41,7 +42,8 @@ type WithOutcome<P> = Request<Outcome,P>;
 
 export interface Contracts {
   "campus-locale": {
-    profilo: Request<LocalProfile, object>; accedi: Request<LocalProfile, { email: string; password: string }>;
+    profilo: Request<LocalProfile, object>; accedi: Request<LocalProfile | MfaChallenge, { email: string; password: string }>;
+    verificamfa: Request<LocalProfile, { factorId: string; code: string }>;
     esci: Request<object,object>; elenco: Request<Listing,Filters>; catalogo: Request<Offer[],object>;
     scheda: Request<Detail,{ id: string }>; operatori: Request<Operator[],object>;
     studenti: Request<Student[],{q: string}>; orientamento: Request<Orientation[],{q: string}>;
@@ -80,25 +82,32 @@ export interface Contracts {
 
 export class LocalApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
-    super(code === "credenziali_non_valide" ? "Credenziali sintetiche non valide." :
+    super(code === "credenziali_non_valide" ? "Credenziali non valide." :
+      code === "codice_mfa_non_valido" ? "Codice di verifica non valido. Riprova." :
+      code === "troppi_tentativi" ? "Troppi tentativi. Attendi qualche minuto prima di riprovare." :
       status === 401 ? "Sessione scaduta. Accedi di nuovo." :
       status === 403 ? "Operazione non autorizzata per questo ruolo o perimetro." :
       status === 404 ? "Pratica o risorsa non accessibile." :
       status === 409 ? "Conflitto o revisione obsoleta. Rileggi la pratica prima di riprovare." :
       status === 422 ? "Dati non validi o requisiti mancanti. Controlla i campi." :
       code === "timeout" ? "Tempo scaduto. Verifica lo stato sul server prima di ripetere l’operazione." :
+      cloudMode ? "Campus staging non disponibile. Attendi qualche istante e riprova." :
       "Backend locale non disponibile. Controlla il gateway e riprova.");
   }
 }
 
 type Input<T> = T extends {request:infer P} ? P : never;
 type Output<T> = T extends {response:infer R} ? R : never;
+export const localMode = import.meta.env?.VITE_AUTH_MODE === "local";
+export const cloudMode = import.meta.env?.VITE_AUTH_MODE === "campus-staging";
+export const persistentMode = localMode || cloudMode;
+
 export const persistentAdapter = {
   async call<D extends Domain, A extends keyof Contracts[D] & string>(domain: D, action: A, input: Input<Contracts[D][A]>) {
     let response: Response;
     try {
       response = await fetch(`/api-janus/v1/${domain}/${action}`, {
-        method:"POST", credentials:"same-origin", signal:AbortSignal.timeout(12000),
+        method:"POST", credentials:"same-origin", signal:AbortSignal.timeout(cloudMode ? 90000 : 12000),
         headers:{"Content-Type":"application/json"}, body:JSON.stringify(input),
       });
     } catch (error) {
@@ -106,13 +115,12 @@ export const persistentAdapter = {
     }
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload || typeof payload !== "object" || !("dato" in payload)) {
-      if (response.status===401 && action!=="accedi") window.dispatchEvent(new Event("janus-local-expired"));
+      if (response.status===401 && action!=="accedi" && action!=="verificamfa") window.dispatchEvent(new Event("janus-local-expired"));
       throw new LocalApiError(response.ok ? 503 : response.status,payload?.errore ?? "risposta_non_valida");
     }
     return payload.dato as Output<Contracts[D][A]>;
   },
 };
-export const localMode = import.meta.env?.VITE_AUTH_MODE === "local";
 export async function activationKey(domanda: string, revisione: number, decisione: number) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode(`janus-m5:${domanda}:${revisione}:${decisione}`)));

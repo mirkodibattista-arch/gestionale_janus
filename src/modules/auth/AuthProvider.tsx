@@ -9,14 +9,14 @@ import { createDemoAuthService, DEMO_SESSION_KEY } from "./demoAuthService";
 import type { AuthSession } from "./types";
 import { realClient } from "./realAuth";
 import { useRealAuth } from "./useRealAuth";
-import { localMode, LocalApiError, persistentAdapter as api, type LocalProfile } from "../campus-local/api";
+import { cloudMode, persistentMode, LocalApiError, persistentAdapter as api, type LocalProfile, type MfaChallenge } from "../campus-local/api";
 
 const demoEnabled = (import.meta.env.VITE_AUTH_MODE ?? "demo") === "demo";
-const service = createDemoAuthService({
+const service = demoEnabled ? createDemoAuthService({
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => window.localStorage.setItem(key, value),
   removeItem: (key) => window.localStorage.removeItem(key),
-});
+}) : null;
 type AuthContextValue = {
   session: AuthSession | null;
   demoEnabled: boolean;
@@ -24,17 +24,18 @@ type AuthContextValue = {
   token: string | null;
   loading: boolean;
   notice: string;
-  signIn: (email: string, password: string) => Promise<AuthSession>;
+  signIn: (email: string, password: string) => Promise<AuthSession | MfaChallenge>;
+  verifyMfa?: (factorId: string, code: string) => Promise<AuthSession>;
   signOut: () => void | Promise<void>;
 };
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function DemoAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(() =>
-    demoEnabled ? service.getSession() : null,
+    service?.getSession() ?? null,
   );
   useEffect(() => {
-    const refresh = () => setSession(demoEnabled ? service.getSession() : null);
+    const refresh = () => setSession(service?.getSession() ?? null);
     const onStorage = (event: StorageEvent) => {
       if (event.key === DEMO_SESSION_KEY || event.key === null) refresh();
     };
@@ -51,7 +52,7 @@ function DemoAuthProvider({ children }: { children: ReactNode }) {
   }, [session?.expiresAt]);
 
   const signIn = async (email: string, password: string) => {
-    if (!demoEnabled)
+    if (!service)
       throw new Error(
         "Accesso non configurato. La modalità demo è disattivata.",
       );
@@ -60,7 +61,7 @@ function DemoAuthProvider({ children }: { children: ReactNode }) {
     return authenticated;
   };
   const signOut = () => {
-    service.signOut();
+    service?.signOut();
     setSession(null);
   };
   return (
@@ -83,7 +84,7 @@ function RealAuthProvider({ children, client }: {
 }
 
 function localSession(profile: LocalProfile): AuthSession {
-  return { user:{id:profile.id,email:profile.email,displayName:profile.ruolo},role:profile.ruolo,mode:"local",expiresAt:profile.scade };
+  return { user:{id:profile.id,email:profile.email,displayName:profile.ruolo},role:profile.ruolo,mode:cloudMode ? "campus-staging" : "local",expiresAt:profile.scade };
 }
 function LocalAuthProvider({children}:{children:ReactNode}) {
   const [session,setSession] = useState<AuthSession|null>(null);
@@ -104,20 +105,28 @@ function LocalAuthProvider({children}:{children:ReactNode}) {
     return ()=>{window.removeEventListener("janus-local-expired",expire);window.clearTimeout(timer);};
   },[session]);
   const signIn=async(email:string,password:string)=>{
-    const result=localSession(await api.call("campus-locale","accedi",{email,password}));
+    const profile = await api.call("campus-locale","accedi",{email,password});
+    if ("mfa" in profile) return profile;
+    const result = localSession(profile);
     setSession(result);setNotice("");return result;
+  };
+  const verifyMfa = async (factorId: string, code: string) => {
+    const result = localSession(await api.call("campus-locale", "verificamfa", { factorId, code }));
+    setSession(result);
+    setNotice("");
+    return result;
   };
   const signOut=async()=>{
     await api.call("campus-locale","esci",{});
     setSession(null);
   };
-  return <AuthContext.Provider value={{ session,loading,notice,signIn,signOut,token:null,demoEnabled:false,realEnabled:true }}>
+  return <AuthContext.Provider value={{ session,loading,notice,signIn,verifyMfa:cloudMode ? verifyMfa : undefined,signOut,token:null,demoEnabled:false,realEnabled:true }}>
     {children}
   </AuthContext.Provider>;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  if (localMode) return <LocalAuthProvider>{children}</LocalAuthProvider>;
+  if (import.meta.env.VITE_AUTH_MODE === "campus-staging" || persistentMode) return <LocalAuthProvider>{children}</LocalAuthProvider>;
   return realClient
     ? <RealAuthProvider client={realClient}>{children}</RealAuthProvider>
     : <DemoAuthProvider>{children}</DemoAuthProvider>;

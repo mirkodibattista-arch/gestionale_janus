@@ -13,11 +13,11 @@ import { Brand } from "../components/Brand";
 import { useAuth } from "../modules/auth/AuthProvider";
 import { demoAccounts } from "../modules/auth/demoAccounts";
 import { navigate } from "../routing/routes";
-import { localMode } from "../modules/campus-local/api";
+import { cloudMode, localMode, type MfaChallenge } from "../modules/campus-local/api";
 import { sessionPath } from "../routing/portals";
 
 export function LoginPage({ notice }: { notice?: string }) {
-  const { signIn, demoEnabled, realEnabled } = useAuth();
+  const { signIn, verifyMfa, demoEnabled, realEnabled } = useAuth();
   const enabled = demoEnabled || realEnabled;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,14 +25,25 @@ export function LoginPage({ notice }: { notice?: string }) {
   const [recovery, setRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+  const [code, setCode] = useState("");
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const authenticated = await signIn(email, password);
-      navigate(sessionPath(authenticated));
+      if (challenge && verifyMfa) {
+        navigate(sessionPath(await verifyMfa(challenge.factorId, code)));
+      } else {
+        const authenticated = await signIn(email, password);
+        if ("mfa" in authenticated) {
+          setPassword("");
+          setChallenge(authenticated);
+        } else {
+          navigate(sessionPath(authenticated));
+        }
+      }
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -94,7 +105,7 @@ export function LoginPage({ notice }: { notice?: string }) {
             <div className="auth-eyebrow">BENVENUTO NEL CAMPUS</div>
             <h2 id="login-title">Accedi a JANUS</h2>
             <p>
-              {localMode ? "Accedi con il tuo account sintetico generato per il collaudo locale." : realEnabled
+              {cloudMode ? "Accedi con il tuo account di collaudo JANUS." : localMode ? "Accedi con il tuo account sintetico generato per il collaudo locale." : realEnabled
                 ? "Accedi con il tuo account JANUS per consultare le richieste di orientamento."
                 : "Usa il tuo account demo. Riconosciamo automaticamente il ruolo e il tuo portale."}
             </p>
@@ -110,6 +121,21 @@ export function LoginPage({ notice }: { notice?: string }) {
               </div>
             )}
             <form onSubmit={submit} aria-busy={busy}>
+              {challenge ? <>
+                {challenge.setupKey && <p>
+                  Aggiungi JANUS alla tua app di autenticazione con questa chiave, poi inserisci il codice generato.
+                  <br /><code>{challenge.setupKey}</code>
+                </p>}
+                <label className="auth-label" htmlFor="login-mfa">Codice di verifica</label>
+                <div className="auth-input">
+                  <ShieldCheck size={18} />
+                  <input id="login-mfa" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}"
+                    value={code} onChange={event => { setCode(event.target.value); setError(""); }}
+                    aria-describedby={error ? "login-error" : undefined} required disabled={busy} />
+                </div>
+                <button className="recovery-link" type="button" disabled={busy}
+                  onClick={() => { setChallenge(null); setCode(""); setError(""); }}>Torna all’accesso</button>
+              </> : <>
               <label className="auth-label" htmlFor="login-email">
                 Email
               </label>
@@ -158,6 +184,7 @@ export function LoginPage({ notice }: { notice?: string }) {
                   {visible ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+              </>}
               {error && (
                 <div id="login-error" className="auth-error" role="alert">
                   {error}
@@ -168,7 +195,7 @@ export function LoginPage({ notice }: { notice?: string }) {
                 type="submit"
                 disabled={busy || !enabled}
               >
-                {busy ? "Accesso in corso…" : "Accedi al campus"}
+                {busy ? "Accesso in corso…" : challenge ? "Verifica codice" : "Accedi al campus"}
                 <ArrowRight size={18} />
               </button>
             </form>
@@ -190,7 +217,7 @@ export function LoginPage({ notice }: { notice?: string }) {
               costituiscono un’autenticazione sicura. Non inserire password
               reali.
             </p>}
-            {demoEnabled && (
+            {import.meta.env.VITE_AUTH_MODE !== "campus-staging" && demoEnabled && (
               <details className="auth-accounts">
                 <summary>Consulta gli account dimostrativi</summary>
                 <p>
