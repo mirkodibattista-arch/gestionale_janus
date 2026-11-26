@@ -100,6 +100,10 @@ export function OperationsModule({
           created: "2026-11-13",
         },
       });
+      if (!ok && session.mode === "demo-online" && session.role === "Admin") {
+        setMessage("Usa un’email fittizia con dominio .test, .example o .invalid.");
+        return;
+      }
       notify(
         ok,
         "Operatore aggiunto alla simulazione; nessun account di accesso creato.",
@@ -119,7 +123,7 @@ export function OperationsModule({
             </label>
             <label>
               Email demo
-              <input name="email" type="email" required />
+              <input name="email" type="email" required placeholder={session.mode === "demo-online" ? "nome@example.test" : undefined} />
             </label>
             <label>
               Ruolo

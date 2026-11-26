@@ -84,7 +84,8 @@ export function CampusProvider({ children }: { children: ReactNode }) {
     if (a.type === "payment" && !canFinance(session.role)) return false;
     if (
       a.type === "operator" &&
-      (session.role !== "Admin" || a.operator.id === session.user.id)
+      (session.role !== "Admin" || a.operator.id === session.user.id ||
+        (demoOnline && !isSyntheticEmail(a.operator.email.trim())))
     )
       return false;
     if (

@@ -71,7 +71,8 @@ test("studente sintetico, bozza persistente e reset isolato", async ({ page }) =
   await page.evaluate(() => localStorage.setItem("janus.other-environment", "sentinella"));
   await page.goto("/login");
   page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Azzera i dati demo" }).click();
+  // The reset reloads /login: wait for that navigation before reading storage.
+  await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Azzera i dati demo" }).click()]);
   await expect(page.getByRole("heading", { name: "Scegli un ruolo" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("janus.demo-online.v1.")))).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("janus.other-environment"))).toBe("sentinella");

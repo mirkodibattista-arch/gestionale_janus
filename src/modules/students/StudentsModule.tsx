@@ -131,7 +131,7 @@ export function StudentsModule({
         {detailTab === "anagrafica" && editing && canManageStudents(session.role) && (
           <Panel
             title="Modifica studente dimostrativo"
-            subtitle="Le modifiche durano fino al ricaricamento."
+            subtitle={session.mode === "demo-online" ? "Le modifiche salvate restano in questo browser." : "Le modifiche durano fino al ricaricamento."}
           >
             <StudentForm
               student={student}
