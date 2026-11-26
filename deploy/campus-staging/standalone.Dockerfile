@@ -12,7 +12,7 @@ FROM node:24.22.3-bookworm-slim
 WORKDIR /app
 COPY backend/iscrizioni-m1/package.json backend/iscrizioni-m1/package-lock.json ./
 RUN npm ci --omit=dev
-COPY backend/iscrizioni-m1/cloud-server.mjs backend/iscrizioni-m1/cloud-auth.mjs backend/iscrizioni-m1/cloud-static.mjs backend/iscrizioni-m1/http.mjs ./
+COPY backend/iscrizioni-m1/cloud-server.mjs backend/iscrizioni-m1/cloud-auth.mjs backend/iscrizioni-m1/cloud-static.mjs backend/iscrizioni-m1/http.mjs backend/iscrizioni-m1/cloud-db-tls.mjs ./
 COPY --from=frontend /source/dist /app/site
 ENV JANUS_CAMPUS_STATIC_DIR=/app/site
 USER node

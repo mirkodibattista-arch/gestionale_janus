@@ -20,3 +20,4 @@
 !backend/iscrizioni-m1/cloud-static.mjs
 !backend/iscrizioni-m1/cloud-auth.mjs
 !backend/iscrizioni-m1/http.mjs
+!backend/iscrizioni-m1/cloud-db-tls.mjs

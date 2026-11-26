@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { supabaseIdentity } from "./cloud-auth.mjs";
+import { cloudDatabaseTls } from "./cloud-db-tls.mjs";
 import { seedCatalog } from "./seed-catalog.mjs";
 
 const roles = new Map([
@@ -20,7 +21,7 @@ if (!/^[a-z0-9]{20}$/.test(project ?? "") || ["rwaotjfhiyhndlgljuuo", "xengiuzlq
 }
 
 const db = postgres(dsn.href, {
-  ssl: { rejectUnauthorized: true, ...(process.env.JANUS_CAMPUS_DATABASE_CA ? { ca: process.env.JANUS_CAMPUS_DATABASE_CA } : {}) },
+  ssl: cloudDatabaseTls(dsn.hostname, process.env),
   max: 1, prepare: false, connect_timeout: 5, onnotice: () => {},
 });
 

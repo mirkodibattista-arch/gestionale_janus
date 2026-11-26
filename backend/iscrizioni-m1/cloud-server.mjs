@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import postgres from "postgres";
+import { cloudDatabaseTls } from "./cloud-db-tls.mjs";
 import { serveCampus } from "./cloud-static.mjs";
 import { campusAuth, supabaseIdentity } from "./cloud-auth.mjs";
 import { HttpError, m5Actions, readInput, respond, respondError, routeCommand, runCommand } from "./http.mjs";
@@ -34,7 +35,7 @@ export function openCloudSettings(env) {
       !Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Configurazione Campus staging incompleta o non isolata.");
   }
-  return { origin, key, project, proxyKey, port, url, siteDirectory, ca: env.JANUS_CAMPUS_DATABASE_CA };
+  return { origin, key, project, proxyKey, port, url, siteDirectory, ssl: cloudDatabaseTls(url.hostname, env) };
 }
 
 export function createCloudServer({ origin, proxyKey, db, identity, siteDirectory, onError = () => {} }) {
@@ -108,7 +109,7 @@ export function createCloudServer({ origin, proxyKey, db, identity, siteDirector
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const settings = openCloudSettings(process.env);
   const db = postgres(settings.url.href, {
-    ssl: { rejectUnauthorized: true, ...(settings.ca ? { ca: settings.ca } : {}) },
+    ssl: settings.ssl,
     max: 4, prepare: false, fetch_types: false, connect_timeout: 5, idle_timeout: 30,
     connection: { application_name: "janus_campus_staging", statement_timeout: 5000 },
     onnotice: () => {},

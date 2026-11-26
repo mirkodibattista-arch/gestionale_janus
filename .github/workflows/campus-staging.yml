@@ -38,7 +38,7 @@ jobs:
       - run: npm --prefix backend/iscrizioni-m1 ci
       - run: npm test
       - run: node --experimental-transform-types --test tests/m5/adapter.test.ts
-      - run: node --test tests/m6/http.test.mjs
+      - run: node --test tests/m6/{http,db-tls}.test.mjs
       - run: node tests/m6/schema.mjs
       - run: bash deploy/campus-staging/build.sh
       - uses: actions/upload-artifact@v4
